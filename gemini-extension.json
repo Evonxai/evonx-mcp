@@ -1,12 +1,17 @@
 {
   "name": "evonx",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build and publish real playable 2D and 3D browser games from a prompt with the EvonX AI game maker.",
   "mcpServers": {
     "evonx": {
       "command": "npx",
-      "args": ["-y", "@evonx/mcp"],
-      "env": { "EVONX_API_KEY": "$EVONX_API_KEY" }
+      "args": [
+        "-y",
+        "@evonx/mcp"
+      ],
+      "env": {
+        "EVONX_API_KEY": "$EVONX_API_KEY"
+      }
     }
   }
 }

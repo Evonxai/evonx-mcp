@@ -8,13 +8,15 @@
     "url": "https://github.com/Evonxai/evonx-mcp",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@evonx/mcp",
-      "version": "0.1.0",
-      "transport": { "type": "stdio" },
+      "version": "0.2.0",
+      "transport": {
+        "type": "stdio"
+      },
       "environmentVariables": [
         {
           "name": "EVONX_API_KEY",
@@ -27,6 +29,21 @@
           "name": "EVONX_API_URL",
           "description": "API base URL (default https://api.evonx.ai)",
           "isRequired": false,
+          "format": "string"
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.evonx.ai/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Optional: 'Bearer evx_…' with an EvonX API key from evonx.ai Settings → API keys. Leave it out to sign in with your EvonX account (OAuth).",
+          "isRequired": false,
+          "isSecret": true,
           "format": "string"
         }
       ]

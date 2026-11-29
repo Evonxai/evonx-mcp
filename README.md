@@ -28,7 +28,40 @@ shooter, runner, merge, tower defense, idle, racing, puzzle and 3D games.
 | `evonx_publish_game` | Publish a game to its permanent public address. |
 | `evonx_whoami` | Your workspace, plan and credits left. |
 
-## Setup
+## Hosted server (nothing to install)
+
+EvonX runs this server at **`https://mcp.evonx.ai/mcp`** (Streamable HTTP), for clients that take a server
+address instead of a command.
+
+- **Claude:** open **Customize → Connectors**, choose **Add custom connector** and enter the address. Claude sends
+  you to EvonX to sign in and allow the connection. No key is needed, and you can disconnect it in EvonX under
+  **Settings → API keys → Connected apps**.
+- **Claude Code:**
+
+  ```bash
+  claude mcp add --transport http evonx https://mcp.evonx.ai/mcp --header "Authorization: Bearer evx_your_key"
+  ```
+
+- **Cursor** (`~/.cursor/mcp.json`):
+
+  ```json
+  {
+    "mcpServers": {
+      "evonx": {
+        "url": "https://mcp.evonx.ai/mcp",
+        "headers": { "Authorization": "Bearer evx_your_key" }
+      }
+    }
+  }
+  ```
+
+- **Any other client that speaks Streamable HTTP:** the same address, either signing in with your EvonX account
+  (OAuth 2.1 with PKCE, discovered from the server) or sending `Authorization: Bearer evx_your_key`.
+
+The hosted server and the local one below are the same code and the same nine tools. Both act as you and use your
+normal EvonX credits and plan limits.
+
+## Setup (run it on your computer)
 
 1. Sign up at [evonx.ai](https://evonx.ai) and create an API key in
    **Settings → API keys** ([direct link](https://evonx.ai/settings?tab=api-keys)). Keys start with `evx_`.
@@ -100,7 +133,7 @@ Any client that runs stdio servers works with the same command: `npx -y @evonx/m
 > **You:** Make me a match-3 game about a pirate ship and give me a link when it's ready.
 >
 > **Assistant:** *(calls `evonx_create_game`, then `evonx_get_game_status` until it is complete)*
-> Your game "Pirate Match" is ready — play it here: https://….preview.evonx.ai/ . Want more levels or a boss fight?
+> Your game "Pirate Match" is ready. Play it here: https://….preview.evonx.ai/ . Want more levels or a boss fight?
 
 ## Configuration
 
@@ -140,8 +173,8 @@ curl -X POST https://api.evonx.ai/api/v1/public/games \
 ```
 
 Endpoints: `GET /me`, `GET /templates`, `GET /games`, `POST /games`, `GET /games/{id}`, `GET /games/{id}/play-url`,
-`GET|POST /games/{id}/messages`, `POST /games/{id}/publish` — all under `https://api.evonx.ai/api/v1/public`, 60
-requests a minute per key. See the [docs](https://evonx.ai/docs/integrations/mcp-server).
+`GET|POST /games/{id}/messages`, `POST /games/{id}/publish`, all under `https://api.evonx.ai/api/v1/public`: 60
+requests a minute per key, and per workspace 10 new games and 30 change messages an hour. See the [docs](https://evonx.ai/docs/integrations/mcp-server).
 
 ## Development
 
