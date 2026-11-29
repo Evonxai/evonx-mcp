@@ -1,9 +1,13 @@
 /**
  * A small client for the EvonX public API (https://api.evonx.ai/api/v1/public).
- * Every call is authenticated with a workspace API key (evx_…) and acts as the member who made it.
+ * Every call carries a credential as a bearer: a workspace API key (evx_…), or an access token a client got by
+ * signing in with EvonX (OAuth). Either acts as the member it belongs to.
  */
 
 export const DEFAULT_API_URL = "https://api.evonx.ai";
+
+/** How long one API call may take. Every call answers at once: a build runs in the background and is polled. */
+const REQUEST_TIMEOUT_MS = 60_000;
 
 export class EvonxApiError extends Error {
   constructor(
@@ -24,12 +28,18 @@ export class EvonxClient {
     private readonly apiKey: string,
     baseUrl: string = DEFAULT_API_URL,
     private readonly fetchImpl: typeof fetch = fetch,
+    private readonly userAgent: string = "evonx-mcp",
   ) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
 
   me() {
     return this.request<Record<string, unknown>>("GET", "/me");
+  }
+
+  /** Whether the credential is valid, and for how long: what the HTTP transport checks before it serves a request. */
+  session() {
+    return this.request<{ kind?: string; expiresInSeconds?: number | null }>("GET", "/session");
   }
 
   listTemplates(search?: string) {
@@ -66,16 +76,26 @@ export class EvonxClient {
   }
 
   private async request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-    const response = await this.fetchImpl(`${this.baseUrl}/api/v1/public${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        Accept: "application/json",
-        "User-Agent": "evonx-mcp",
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}/api/v1/public${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          Accept: "application/json",
+          "User-Agent": this.userAgent,
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
+      throw new EvonxApiError(
+        timedOut ? "The EvonX API did not answer in time. Try again in a moment." : "The EvonX API could not be reached. Try again in a moment.",
+        timedOut ? 504 : 503,
+      );
+    }
 
     const text = await response.text();
     let envelope: Envelope<T> | undefined;

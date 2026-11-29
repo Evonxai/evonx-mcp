@@ -1,6 +1,6 @@
 {
   "name": "@evonx/mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "EvonX MCP server: make playable games from a prompt in Claude, Cursor, Windsurf or any MCP client. Create a game, follow its build, get a play link, publish it.",
   "mcpName": "ai.evonx/mcp",
   "type": "module",

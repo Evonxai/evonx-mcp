@@ -109,6 +109,26 @@ Any client that runs stdio servers works with the same command: `npx -y @evonx/m
 | `EVONX_API_KEY` | yes | | Your EvonX API key (`evx_…`). |
 | `EVONX_API_URL` | no | `https://api.evonx.ai` | The API base, for staging or self-hosted setups. |
 
+## Running it over HTTP
+
+The same server speaks [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
+for hosts that cannot run a local command:
+
+```bash
+npx -y @evonx/mcp --http        # POST http://127.0.0.1:8096/mcp
+```
+
+It keeps no session and no key of its own. Every request carries its credential as
+`Authorization: Bearer evx_your_key`, is checked against the EvonX API, and acts as that key only.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `PORT`, `HOST` | `8096`, `127.0.0.1` | Where to listen (also `--port`, `--host`). |
+| `EVONX_MCP_PUBLIC_URL` | | How clients reach the server, for example `https://mcp.example.com`. |
+| `EVONX_OAUTH_ISSUER` | | The EvonX authorization server, to advertise sign-in beside API keys. |
+| `EVONX_MCP_ALLOWED_HOSTS` | any | Host names to answer to, comma separated. |
+| `EVONX_MCP_TRUST_PROXY` | off | `1` behind your own proxy, to read the caller's address from its headers. |
+
 ## The REST API
 
 The server is a thin wrapper over the EvonX public API, which you can call directly:
@@ -130,6 +150,7 @@ npm install
 npm run build
 npm test
 EVONX_API_KEY=evx_… npx @modelcontextprotocol/inspector node dist/cli.js
+node dist/cli.js --http         # then point a client at http://127.0.0.1:8096/mcp
 ```
 
 ## License
