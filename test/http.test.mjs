@@ -32,6 +32,8 @@ function fakeApi() {
       if (path === "/me") return res.end(JSON.stringify({ success: true, data: { email } }));
       if (req.method === "POST" && path === "/games")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "building", consoleUrl: "https://evonx.ai/businesses/g1" } }));
+      if (path === "/games/g2")
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g2", status: "not_started", lastReply: "Verify your e-mail first.", consoleUrl: "https://evonx.ai/businesses/g2" } }));
       if (path === "/games/g1")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "complete", playUrl: "https://x.preview.evonx.ai/" } }));
       res.end(JSON.stringify({ success: true, data: { count: 0 } }));
@@ -97,6 +99,11 @@ test("over HTTP: lists the nine tools and drives a game from prompt to play URL"
 
     const status = await client.callTool({ name: "evonx_get_game_status", arguments: { game_id: "g1" } });
     assert.match(status.content[0].text, /ready\. Play: https:\/\/x\.preview\.evonx\.ai/);
+
+    // A project nothing was built in is never "ready": the client is told why, in EvonX's own words.
+    const gated = await client.callTool({ name: "evonx_get_game_status", arguments: { game_id: "g2" } });
+    assert.match(gated.content[0].text, /^Nothing was built yet\. EvonX answered: Verify your e-mail first\./);
+    assert.doesNotMatch(gated.content[0].text, /ready/);
   } finally {
     await client.close();
     await it.stop();

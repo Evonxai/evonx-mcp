@@ -91,7 +91,7 @@ export function createServer(client: EvonxClient | null): McpServer {
     {
       title: "Get game status",
       description:
-        "Where a game's build stands: status (starting | building | complete | stopped | paused | crashed), the build checklist, " +
+        "Where a game's build stands: status (starting | building | complete | not_started | stopped | paused | crashed), the build checklist, " +
         "the agent's last reply, and the play / preview / published URLs once they exist.",
       inputSchema: { game_id: z.string().min(1).describe("The gameId returned by evonx_create_game or evonx_list_games.") },
       annotations: { readOnlyHint: true, openWorldHint: true },
@@ -105,7 +105,9 @@ export function createServer(client: EvonxClient | null): McpServer {
             ? `The game is ready. Play: ${data.playUrl ?? data.consoleUrl}`
             : status === "building" || status === "starting"
               ? "Still building — check again in about 30 seconds."
-              : `Status: ${status}. Open ${data.consoleUrl} to see what happened, or send a message to continue.`;
+              : status === "not_started"
+                ? `Nothing was built yet. EvonX answered: ${data.lastReply ?? "see the console"}. Tell the user, then answer with evonx_send_message or open ${data.consoleUrl}.`
+                : `Status: ${status}. Open ${data.consoleUrl} to see what happened, or send a message to continue.`;
         return ok(hint, data);
       }),
   );
