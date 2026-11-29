@@ -2,7 +2,7 @@
 
 [![Evonxai/evonx-mcp MCP server](https://glama.ai/mcp/servers/Evonxai/evonx-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Evonxai/evonx-mcp)
 
-Build and publish real playable 2D and 3D browser games from Claude, Cursor, Claude Code, Windsurf, VS Code, Cline,
+Build and publish real playable 2D and 3D browser games from Claude, ChatGPT, Cursor, Claude Code, Windsurf, VS Code, Cline,
 Gemini CLI or any [Model Context Protocol](https://modelcontextprotocol.io) client.
 
 [EvonX](https://evonx.ai) is an AI game maker and AI game generator: describe a game ("a bubble shooter in a candy
@@ -36,6 +36,9 @@ address instead of a command.
 - **Claude:** open **Customize → Connectors**, choose **Add custom connector** and enter the address. Claude sends
   you to EvonX to sign in and allow the connection. No key is needed, and you can disconnect it in EvonX under
   **Settings → API keys → Connected apps**.
+- **ChatGPT:** open **Plugins**, choose **Add → Add custom MCP server**, enter the address with **OAuth** as the
+  authentication, confirm the notice and choose **Create as a plugin**, then **Connect EvonX** and allow it on EvonX.
+  Type **@EvonX** in a chat to use it; ChatGPT asks before every tool that changes something.
 - **Claude Code:**
 
   ```bash
