@@ -30,8 +30,12 @@ const VALID_FOR_MS = 60_000;
 const REFUSED_FOR_MS = 30_000;
 /** Requests a minute one credential may make here. The API holds its own, lower limit on what reaches it. */
 const PER_CREDENTIAL_PER_MINUTE = 120;
-/** Requests a minute one address may make with no credential or a refused one. */
-const FAILED_PER_ADDRESS_PER_MINUTE = 30;
+/**
+ * Requests a minute one address may make with no credential, a refused one or one not seen before. A client's own
+ * servers stand behind a few addresses (every Claude connector calls from Anthropic's range), so a caller whose
+ * credential is already known to be good is never counted or stopped by it.
+ */
+const FAILED_PER_ADDRESS_PER_MINUTE = 60;
 
 const CREDENTIAL = /^evx(at)?_[A-Za-z0-9_-]{20,200}$/;
 
@@ -98,6 +102,12 @@ class CredentialCheck {
     private readonly fetchImpl: typeof fetch,
     private readonly userAgent: string,
   ) {}
+
+  /** What is remembered of a credential, without asking: true (good), false (refused) or undefined (not known). */
+  remembered(credential: string): boolean | undefined {
+    const known = this.known.get(fingerprint(credential));
+    return known && known.until > Date.now() ? known.valid : undefined;
+  }
 
   async check(credential: string): Promise<Verdict> {
     const print = fingerprint(credential);
@@ -237,6 +247,12 @@ export async function startHttpServer(options: HttpServerOptions = {}): Promise<
     const path = new URL(req.url ?? "/", "http://localhost").pathname.replace(/\/+$/, "") || "/";
     const requestHost = hostName(req.headers.host);
 
+    // Asked by the container of itself, by address: before the host names are held.
+    if (req.method === "GET" && path === "/healthz") {
+      json(res, 200, { ok: true, version: VERSION });
+      return "-";
+    }
+
     if (allowedHosts.length > 0 && !allowedHosts.includes(requestHost)) {
       refuse(res, 403, "This host is not served here.");
       return "-";
@@ -268,11 +284,6 @@ export async function startHttpServer(options: HttpServerOptions = {}): Promise<
         "Access-Control-Max-Age": "86400",
       });
       res.end();
-      return "-";
-    }
-
-    if (req.method === "GET" && path === "/healthz") {
-      json(res, 200, { ok: true, version: VERSION });
       return "-";
     }
 
@@ -315,22 +326,39 @@ export async function startHttpServer(options: HttpServerOptions = {}): Promise<
     }
 
     const address = addressOf(req);
-    const blockedFor = failedPerAddress.retryAfter(address);
-    if (blockedFor > 0) {
-      refuse(res, 429, "Too many requests without a valid credential. Try again shortly.", { "Retry-After": String(blockedFor) });
-      return "-";
-    }
+    /** Counts a request that came with nothing good; true when the address has used up its minute. */
+    const tooManyFailures = (): boolean => {
+      const wait = failedPerAddress.retryAfter(address);
+      if (wait > 0) {
+        refuse(res, 429, "Too many requests without a valid credential. Try again shortly.", { "Retry-After": String(wait) });
+        return true;
+      }
+      failedPerAddress.hit(address);
+      return false;
+    };
 
     const credential = readCredential(req);
     if (!credential) {
-      failedPerAddress.hit(address);
-      challenge(res, null);
+      if (!tooManyFailures()) challenge(res, null);
       return "-";
     }
     if (!CREDENTIAL.test(credential)) {
-      failedPerAddress.hit(address);
-      challenge(res, "The credential is not an EvonX API key or access token.");
+      if (!tooManyFailures()) challenge(res, "The credential is not an EvonX API key or access token.");
       return "-";
+    }
+
+    const remembered = credentials.remembered(credential);
+    if (remembered === false) {
+      if (!tooManyFailures()) challenge(res, "The credential is not valid, has expired or was revoked.");
+      return "-";
+    }
+    // A credential not seen before costs the API a question: an address that keeps failing does not get to ask.
+    if (remembered === undefined) {
+      const wait = failedPerAddress.retryAfter(address);
+      if (wait > 0) {
+        refuse(res, 429, "Too many requests without a valid credential. Try again shortly.", { "Retry-After": String(wait) });
+        return "-";
+      }
     }
 
     const print = fingerprint(credential);

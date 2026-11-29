@@ -201,13 +201,22 @@ test("only POST is served, within the size limit, as JSON", async () => {
   }
 });
 
-test("an address that keeps coming without a valid credential is slowed down; a valid caller is not", async () => {
+test("an address that keeps coming without a valid credential is slowed down; a caller known to be good is not", async () => {
   const it = await start();
   try {
+    assert.equal((await post(it.url, ALICE, PING)).status, 200);
+
     let last;
-    for (let i = 0; i < 31; i++) last = await post(it.url, null, PING);
+    for (let i = 0; i < 61; i++) last = await post(it.url, null, PING);
     assert.equal(last.status, 429);
     assert.ok(Number(last.headers.get("retry-after")) > 0);
+
+    // Many callers share an address (a client's own servers): the one with a good credential goes on working,
+    // and one never seen before is not asked about until the address calms down.
+    assert.equal((await post(it.url, ALICE, PING)).status, 200);
+    const asked = it.api.calls.length;
+    assert.equal((await post(it.url, BOB, PING)).status, 429);
+    assert.equal(it.api.calls.length, asked);
   } finally {
     await it.stop();
   }
@@ -220,6 +229,7 @@ test("a local server refuses another site's page, and a server answers only to i
     assert.equal((await post(local.url, ALICE, PING, { Origin: "https://evil.example" })).status, 403);
     assert.equal((await post(local.url, ALICE, PING, { Origin: "http://localhost:6274" })).status, 200);
     assert.equal((await post(named.url, ALICE, PING)).status, 403);
+    assert.equal((await fetch(`${named.base}/healthz`)).status, 200, "the container's own health check is not held to a host name");
   } finally {
     await local.stop();
     await named.stop();
