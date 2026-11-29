@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "evonx": {
+      "command": "npx",
+      "args": ["-y", "@evonx/mcp"],
+      "env": { "EVONX_API_KEY": "${EVONX_API_KEY}" }
+    }
+  }
+}

@@ -1,12 +1,13 @@
-# EvonX MCP Server
+# EvonX Game Creator MCP Server
 
-Make complete, playable browser games from a prompt — right from Claude, Cursor, Windsurf, VS Code or any
-[Model Context Protocol](https://modelcontextprotocol.io) client.
+Build and publish real playable 2D and 3D browser games from Claude, Cursor, Claude Code, Windsurf, VS Code, Cline,
+Gemini CLI or any [Model Context Protocol](https://modelcontextprotocol.io) client.
 
-[EvonX](https://evonx.ai) is an AI game maker: describe a game ("a bubble shooter in a candy world", "a 3D runner
-with power-ups", "a cozy merge game about a bakery") and its agent builds a real, tested HTML5 game with art, levels
-and a menu. This server lets your AI assistant do that for you: start a game, follow the build, get a link to play
-it, ask for changes and publish it.
+[EvonX](https://evonx.ai) is an AI game maker and AI game generator: describe a game ("a bubble shooter in a candy
+world", "a 3D runner with power-ups", "a cozy merge game about a bakery") and its agent builds a real, tested HTML5
+game (Phaser or Three.js) with art, levels and a menu. Connect this server once and the AI you already use can start
+a game, follow the build, get a link to play it, ask for changes and publish it to a public URL: match-3, bubble
+shooter, runner, merge, tower defense, idle, racing, puzzle and 3D games.
 
 - **Docs:** https://evonx.ai/docs/integrations/mcp-server
 - **npm:** [`@evonx/mcp`](https://www.npmjs.com/package/@evonx/mcp)
