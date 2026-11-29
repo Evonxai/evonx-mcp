@@ -1,0 +1,55 @@
+{
+  "name": "@evonx/mcp",
+  "version": "0.1.0",
+  "description": "EvonX MCP server: make playable games from a prompt in Claude, Cursor, Windsurf or any MCP client. Create a game, follow its build, get a play link, publish it.",
+  "mcpName": "ai.evonx/mcp",
+  "type": "module",
+  "bin": {
+    "evonx-mcp": "dist/cli.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run build",
+    "start": "node dist/cli.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "evonx",
+    "ai-game-generator",
+    "game-maker",
+    "claude",
+    "cursor",
+    "html5-games",
+    "game-development"
+  ],
+  "homepage": "https://evonx.ai/docs/integrations/mcp-server",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Evonxai/evonx-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Evonxai/evonx-mcp/issues"
+  },
+  "author": "EvonX (https://evonx.ai)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3"
+  }
+}

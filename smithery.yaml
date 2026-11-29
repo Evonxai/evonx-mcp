@@ -1,0 +1,15 @@
+# Smithery configuration: https://smithery.ai/docs
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required:
+      - evonxApiKey
+    properties:
+      evonxApiKey:
+        type: string
+        description: Your EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys
+  commandFunction: |-
+    (config) => ({ command: 'node', args: ['dist/cli.js'], env: { EVONX_API_KEY: config.evonxApiKey } })
+  exampleConfig:
+    evonxApiKey: evx_your_key

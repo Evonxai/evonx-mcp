@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.evonx/mcp",
+  "title": "EvonX",
+  "description": "Make playable browser games from a prompt: create, follow the build, get a play link, publish.",
+  "websiteUrl": "https://evonx.ai/docs/integrations/mcp-server",
+  "repository": {
+    "url": "https://github.com/Evonxai/evonx-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@evonx/mcp",
+      "version": "0.1.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "EVONX_API_KEY",
+          "description": "EvonX API key (evx_…), from evonx.ai Settings → API keys",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "EVONX_API_URL",
+          "description": "API base URL (default https://api.evonx.ai)",
+          "isRequired": false,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
