@@ -1,5 +1,7 @@
 # EvonX Game Creator MCP Server
 
+[![Evonxai/evonx-mcp MCP server](https://glama.ai/mcp/servers/Evonxai/evonx-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Evonxai/evonx-mcp)
+
 Build and publish real playable 2D and 3D browser games from Claude, Cursor, Claude Code, Windsurf, VS Code, Cline,
 Gemini CLI or any [Model Context Protocol](https://modelcontextprotocol.io) client.
 
