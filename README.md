@@ -2,7 +2,7 @@
 
 [![Evonxai/evonx-mcp MCP server](https://glama.ai/mcp/servers/Evonxai/evonx-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Evonxai/evonx-mcp)
 
-Build and publish real playable 2D and 3D browser games from Claude, ChatGPT, Cursor, Claude Code, Windsurf, VS Code, Cline,
+Build and publish real playable 2D and 3D mobile and browser games from Claude, ChatGPT, Cursor, Claude Code, Windsurf, VS Code, Cline,
 Gemini CLI or any [Model Context Protocol](https://modelcontextprotocol.io) client.
 
 [EvonX](https://evonx.ai) is an AI game maker and AI game generator: describe a game ("a bubble shooter in a candy

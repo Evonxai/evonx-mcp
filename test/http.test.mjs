@@ -95,6 +95,10 @@ test("over HTTP: lists the nine tools and drives a game from prompt to play URL"
       const writes = writers.includes(tool.name);
       assert.equal(tool.annotations.readOnlyHint, !writes, `${tool.name} readOnlyHint`);
       if (writes) assert.equal(tool.annotations.destructiveHint, true, `${tool.name} destructiveHint`);
+      // Directory listings read annotations.title; a description tells what the tool does and never
+      // directs the model to another tool (the flow lives in the server's instructions).
+      assert.equal(tool.annotations.title, tool.title, `${tool.name} annotations.title`);
+      assert.doesNotMatch(tool.description, /evonx_/, `${tool.name} description names no other tool`);
     }
 
     const created = await client.callTool({ name: "evonx_create_game", arguments: { prompt: "A bubble shooter" } });

@@ -9,8 +9,8 @@ import { EvonxApiError, EvonxClient } from "./api.js";
 export const VERSION = "0.2.0";
 
 export const KEY_HELP =
-  "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys — " +
-  "it acts as your account and uses your normal EvonX credits.";
+  "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
+  "It acts as your account and uses your normal EvonX credits.";
 
 type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -33,7 +33,7 @@ export function createServer(client: EvonxClient | null): McpServer {
     { name: "evonx", version: VERSION },
     {
       instructions:
-        "EvonX makes complete, playable browser games from a description. Typical flow: " +
+        "EvonX makes complete, playable mobile and browser games from a description. Typical flow: " +
         "(1) optionally evonx_list_templates to find a matching game kind; " +
         "(2) evonx_create_game with the user's idea; " +
         "(3) poll evonx_get_game_status every ~30 seconds until status is 'complete' (a first build takes a few minutes); " +
@@ -58,7 +58,7 @@ export function createServer(client: EvonxClient | null): McpServer {
       title: "Create a game",
       description:
         "Start building a new playable game from a text prompt. Returns a gameId at once; the build runs on EvonX " +
-        "for a few minutes. Follow it with evonx_get_game_status. Uses the account's EvonX credits.",
+        "for a few minutes. Uses the account's EvonX credits.",
       inputSchema: {
         prompt: z
           .string()
@@ -71,7 +71,7 @@ export function createServer(client: EvonxClient | null): McpServer {
           .optional()
           .describe("Optional template id or title from evonx_list_templates to start from a specific game kind."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+      annotations: { title: "Create a game", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     async ({ prompt, name, template }) =>
       run(async (c) => {
@@ -94,7 +94,7 @@ export function createServer(client: EvonxClient | null): McpServer {
         "Where a game's build stands: status (starting | building | complete | not_started | stopped | paused | crashed), the build checklist, " +
         "the agent's last reply, and the play / preview / published URLs once they exist.",
       inputSchema: { game_id: z.string().min(1).describe("The gameId returned by evonx_create_game or evonx_list_games.") },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "Get game status", readOnlyHint: true, openWorldHint: true },
     },
     async ({ game_id }) =>
       run(async (c) => {
@@ -104,9 +104,9 @@ export function createServer(client: EvonxClient | null): McpServer {
           status === "complete"
             ? `The game is ready. Play: ${data.playUrl ?? data.consoleUrl}`
             : status === "building" || status === "starting"
-              ? "Still building — check again in about 30 seconds."
+              ? "Still building. Its status can be read again in about 30 seconds."
               : status === "not_started"
-                ? `Nothing was built yet. EvonX answered: ${data.lastReply ?? "see the console"}. Tell the user, then answer with evonx_send_message or open ${data.consoleUrl}.`
+                ? `Nothing was built yet. EvonX answered: ${data.lastReply ?? "see the console"}. It can be answered with a message (evonx_send_message) or in the console: ${data.consoleUrl}.`
                 : `Status: ${status}. Open ${data.consoleUrl} to see what happened, or send a message to continue.`;
         return ok(hint, data);
       }),
@@ -119,7 +119,7 @@ export function createServer(client: EvonxClient | null): McpServer {
       description:
         "The link to play a game: its published address when it has one, otherwise its live preview, plus the EvonX console link.",
       inputSchema: { game_id: z.string().min(1).describe("The gameId.") },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "Get play URL", readOnlyHint: true, openWorldHint: true },
     },
     async ({ game_id }) =>
       run(async (c) => {
@@ -134,11 +134,11 @@ export function createServer(client: EvonxClient | null): McpServer {
       title: "List game templates",
       description:
         "The game kinds EvonX ships as tested templates (match-3, bubble shooter, runner, merge, tower defense, 3D games…), " +
-        "each with example titles. Pass one as 'template' to evonx_create_game.",
+        "each with example titles and the id a new game can start from.",
       inputSchema: {
         search: z.string().optional().describe("Optional filter, e.g. 'puzzle', 'shooter', 'racing'."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "List game templates", readOnlyHint: true, openWorldHint: true },
     },
     async ({ search }) =>
       run(async (c) => {
@@ -153,7 +153,7 @@ export function createServer(client: EvonxClient | null): McpServer {
       title: "List my games",
       description: "The games in the EvonX workspace, newest activity first, with their console links.",
       inputSchema: { limit: z.number().int().min(1).max(100).optional().describe("How many to return (default 20).") },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "List my games", readOnlyHint: true, openWorldHint: true },
     },
     async ({ limit }) =>
       run(async (c) => {
@@ -168,18 +168,18 @@ export function createServer(client: EvonxClient | null): McpServer {
       title: "Change a game",
       description:
         "Ask EvonX's agent for a change to an existing game (new levels, a mechanic, art, difficulty…), as a message in the game's chat. " +
-        "The change builds in the background; follow it with evonx_get_game_status. Uses EvonX credits.",
+        "The change builds in the background. Uses EvonX credits.",
       inputSchema: {
         game_id: z.string().min(1).describe("The gameId."),
         message: z.string().min(1).max(8000).describe("The change, in plain words."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+      annotations: { title: "Change a game", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     async ({ game_id, message }) =>
       run(async (c) => {
         const data = await c.sendMessage(game_id, message);
         return ok(
-          data.runId ? "Message sent — EvonX is working on it. Check evonx_get_game_status in a minute." : `Reply: ${data.reply ?? data.delivery}`,
+          data.runId ? "Message sent. EvonX is working on it; the game status shows its progress in a minute." : `Reply: ${data.reply ?? data.delivery}`,
           data,
         );
       }),
@@ -194,7 +194,7 @@ export function createServer(client: EvonxClient | null): McpServer {
         game_id: z.string().min(1).describe("The gameId."),
         limit: z.number().int().min(1).max(50).optional().describe("How many recent messages (default 10)."),
       },
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "Read the game's chat", readOnlyHint: true, openWorldHint: true },
     },
     async ({ game_id, limit }) => run(async (c) => ok("Recent messages.", await c.getMessages(game_id, limit ?? 10))),
   );
@@ -206,7 +206,7 @@ export function createServer(client: EvonxClient | null): McpServer {
       description:
         "Publish a game to its permanent public address so anyone can play it. Subject to the account's plan (publishing is on paid plans).",
       inputSchema: { game_id: z.string().min(1).describe("The gameId.") },
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+      annotations: { title: "Publish a game", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     async ({ game_id }) =>
       run(async (c) => {
@@ -219,9 +219,9 @@ export function createServer(client: EvonxClient | null): McpServer {
     "evonx_whoami",
     {
       title: "Account and credits",
-      description: "The EvonX account the API key belongs to: workspace, plan, credits left and what a new game costs.",
+      description: "The signed-in EvonX account: workspace, plan, credits left and what a new game costs.",
       inputSchema: {},
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { title: "Account and credits", readOnlyHint: true, openWorldHint: true },
     },
     async () => run(async (c) => ok("EvonX account.", await c.me())),
   );

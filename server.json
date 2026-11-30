@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.evonx/mcp",
   "title": "EvonX",
-  "description": "Make playable browser games from a prompt: create, follow the build, get a play link, publish.",
+  "description": "Make playable mobile and browser games from a prompt: build, follow, play and publish them.",
   "websiteUrl": "https://evonx.ai/docs/integrations/mcp-server",
   "repository": {
     "url": "https://github.com/Evonxai/evonx-mcp",
