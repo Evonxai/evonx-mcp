@@ -88,6 +88,14 @@ test("over HTTP: lists the nine tools and drives a game from prompt to play URL"
     const { tools } = await client.listTools();
     assert.equal(tools.length, 9);
     for (const tool of tools) assert.ok(tool.title && tool.annotations, `${tool.name} has a title and annotations`);
+    // Directories (Claude's among them) ask every tool that changes something to say so: a tool that writes
+    // is never read-only and always destructive, so the client asks the user before it runs.
+    const writers = ["evonx_create_game", "evonx_publish_game", "evonx_send_message"];
+    for (const tool of tools) {
+      const writes = writers.includes(tool.name);
+      assert.equal(tool.annotations.readOnlyHint, !writes, `${tool.name} readOnlyHint`);
+      if (writes) assert.equal(tool.annotations.destructiveHint, true, `${tool.name} destructiveHint`);
+    }
 
     const created = await client.callTool({ name: "evonx_create_game", arguments: { prompt: "A bubble shooter" } });
     assert.ok(!created.isError);

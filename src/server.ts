@@ -71,7 +71,7 @@ export function createServer(client: EvonxClient | null): McpServer {
           .optional()
           .describe("Optional template id or title from evonx_list_templates to start from a specific game kind."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     async ({ prompt, name, template }) =>
       run(async (c) => {
@@ -173,7 +173,7 @@ export function createServer(client: EvonxClient | null): McpServer {
         game_id: z.string().min(1).describe("The gameId."),
         message: z.string().min(1).max(8000).describe("The change, in plain words."),
       },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     async ({ game_id, message }) =>
       run(async (c) => {
@@ -206,7 +206,7 @@ export function createServer(client: EvonxClient | null): McpServer {
       description:
         "Publish a game to its permanent public address so anyone can play it. Subject to the account's plan (publishing is on paid plans).",
       inputSchema: { game_id: z.string().min(1).describe("The gameId.") },
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     async ({ game_id }) =>
       run(async (c) => {
