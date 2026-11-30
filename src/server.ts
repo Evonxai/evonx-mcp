@@ -167,7 +167,7 @@ export function createServer(client: EvonxClient | null): McpServer {
     {
       title: "Change a game",
       description:
-        "Ask EvonX's agent for a change to an existing game (new levels, a mechanic, art, difficulty…), as a message in the game's chat. " +
+        "Ask EvonX's agent for a change to an existing game (new levels, a mechanic, difficulty, the look…), as a message in the game's chat. " +
         "The change builds in the background. Uses EvonX credits.",
       inputSchema: {
         game_id: z.string().min(1).describe("The gameId."),
