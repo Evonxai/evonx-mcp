@@ -2,6 +2,7 @@
 
 [![Evonxai/evonx-mcp MCP server](https://glama.ai/mcp/servers/Evonxai/evonx-mcp/badges/score.svg)](https://glama.ai/mcp/servers/Evonxai/evonx-mcp)
 [![AllMCPs Verified](https://allmcps.com/api/badge/evonx)](https://allmcps.com/mcp/evonx?verify=8bf40338-03bd-42a7-ad67-56bf3f1bac60)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/evonxai/evonx-mcp)
 
 Build and publish real playable 2D and 3D mobile and browser games from Claude, ChatGPT, Cursor, Claude Code, Windsurf, VS Code, Cline,
 Gemini CLI or any [Model Context Protocol](https://modelcontextprotocol.io) client.
