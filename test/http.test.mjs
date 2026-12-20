@@ -29,13 +29,20 @@ function fakeApi() {
       const path = req.url.replace("/api/v1/public", "");
       if (path === "/session")
         return res.end(JSON.stringify({ success: true, data: credential.startsWith("evxat_") ? { kind: "oauth", expiresInSeconds: 3600 } : { kind: "api_key", expiresInSeconds: null } }));
-      if (path === "/me") return res.end(JSON.stringify({ success: true, data: { email } }));
+      if (path === "/me")
+        return res.end(JSON.stringify({ success: true, data: { userId: "u1", email, organizationId: "o1", plan: { name: "Pro" }, credits: { leftUsd: 5, canBuyCredits: true } } }));
+      if (path.startsWith("/templates"))
+        return res.end(JSON.stringify({ success: true, data: { count: 1, templates: [{ id: "bubble", title: "Bubble shooter (aim a bubble off the walls)", description: "A long brief.", games: ["Some Other Game"], isDefault: false }] } }));
+      if (path.startsWith("/games?"))
+        return res.end(JSON.stringify({ success: true, data: { count: 1, games: [{ gameId: "g1", name: "Pop", createdAtUtc: "2026-01-01T00:00:00Z", lastActivityAtUtc: "2026-01-02T00:00:00Z", consoleUrl: "https://evonx.ai/businesses/g1" }] } }));
+      if (path.startsWith("/games/g1/messages"))
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g1", sessionId: "s1", messages: [{ id: "m1", role: "user", content: "Hi", createdAtUtc: "2026-01-01T00:00:00Z" }] } }));
       if (req.method === "POST" && path === "/games")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "building", consoleUrl: "https://evonx.ai/businesses/g1" } }));
       if (path === "/games/g2")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g2", status: "not_started", lastReply: "Verify your e-mail first.", consoleUrl: "https://evonx.ai/businesses/g2" } }));
       if (path === "/games/g1")
-        return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "complete", playUrl: "https://x.preview.evonx.ai/" } }));
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "complete", sessionId: "s1", playUrl: "https://x.preview.evonx.ai/" } }));
       res.end(JSON.stringify({ success: true, data: { count: 0 } }));
     });
   });
@@ -94,7 +101,10 @@ test("over HTTP: lists the nine tools and drives a game from prompt to play URL"
     for (const tool of tools) {
       const writes = writers.includes(tool.name);
       assert.equal(tool.annotations.readOnlyHint, !writes, `${tool.name} readOnlyHint`);
-      if (writes) assert.equal(tool.annotations.destructiveHint, true, `${tool.name} destructiveHint`);
+      assert.equal(tool.annotations.destructiveHint, writes, `${tool.name} destructiveHint`);
+      // Every hint is said outright, never left to a default. Only publishing leaves the signed-in
+      // workspace: it puts the game on a public address.
+      assert.equal(tool.annotations.openWorldHint, tool.name === "evonx_publish_game", `${tool.name} openWorldHint`);
       // Directory listings read annotations.title; a description tells what the tool does and never
       // directs the model to another tool (the flow lives in the server's instructions).
       assert.equal(tool.annotations.title, tool.title, `${tool.name} annotations.title`);
@@ -263,5 +273,36 @@ test("when the API cannot be reached the answer is a 503, not a sign-in", async 
     assert.equal(response.headers.get("www-authenticate"), null);
   } finally {
     await mcp.close();
+  }
+});
+
+test("over HTTP: an answer carries what the chat asked for, not internal ids, timestamps or other games' names", async () => {
+  const it = await start();
+  const client = await connect(it.url, ALICE);
+  try {
+    const text = async (name, args = {}) => (await client.callTool({ name, arguments: args })).content[0].text;
+
+    const me = await text("evonx_whoami");
+    assert.match(me, /alice@example\.com/);
+    assert.match(me, /"leftUsd": 5/);
+    assert.doesNotMatch(me, /userId|organizationId|canBuyCredits/);
+
+    const templates = await text("evonx_list_templates");
+    assert.match(templates, /"id": "bubble"/);
+    assert.match(templates, /"title": "Bubble shooter"/);
+    assert.doesNotMatch(templates, /Some Other Game|A long brief|aim a bubble/);
+
+    const games = await text("evonx_list_games");
+    assert.match(games, /"gameId": "g1"/);
+    assert.doesNotMatch(games, /AtUtc/);
+
+    const messages = await text("evonx_get_messages", { game_id: "g1" });
+    assert.match(messages, /"content": "Hi"/);
+    assert.doesNotMatch(messages, /sessionId|"id"|AtUtc/);
+
+    assert.doesNotMatch(await text("evonx_get_game_status", { game_id: "g1" }), /sessionId/);
+  } finally {
+    await client.close();
+    await it.stop();
   }
 });
