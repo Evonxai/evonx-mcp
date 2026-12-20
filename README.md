@@ -28,7 +28,7 @@ shooter, runner, merge, tower defense, idle, racing, puzzle and 3D games.
 | `evonx_send_message` | Ask for a change to a game ("add 20 levels", "make it night time"). |
 | `evonx_get_messages` | Read a game's chat: what was asked and what the agent answered. |
 | `evonx_publish_game` | Publish a game to its permanent public address. |
-| `evonx_whoami` | Your workspace, plan and credits left. |
+| `evonx_whoami` | Your account, plan and credits left. |
 
 ## Hosted server (nothing to install)
 

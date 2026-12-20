@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +

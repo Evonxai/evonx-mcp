@@ -28,6 +28,6 @@ Add a remote (Streamable HTTP) MCP server with the URL `https://mcp.evonx.ai/mcp
 ```
 
 3. Requires Node.js 18 or newer. No build step: `npx` downloads the package from npm.
-4. Check it works by calling `evonx_whoami` (shows the workspace and credits) or `evonx_list_templates`.
+4. Check it works by calling `evonx_whoami` (shows the account and credits) or `evonx_list_templates`.
 
 Every game build uses the user's EvonX credits, so only call `evonx_create_game` when the user asks for a game.
