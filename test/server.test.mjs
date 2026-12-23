@@ -21,11 +21,45 @@ function fakeApi() {
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "building", consoleUrl: "https://evonx.ai/businesses/g1" } }));
       if (req.url === "/api/v1/public/games/g1")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "complete", playUrl: "https://x.preview.evonx.ai/" } }));
+      if (req.url === "/api/v1/public/games/g2")
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g2", status: "needs_answer", lastReply: "Pick a look.", pendingQuestion: QUESTION, consoleUrl: "https://evonx.ai/businesses/g2" } }));
+      if (req.method === "POST" && req.url === "/api/v1/public/games/g2/questions/card-1/answer")
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g2", sessionId: "s", runId: "r1", delivery: "started", answered: "Which look? → Pixel art" } }));
+      if (req.method === "POST" && req.url === "/api/v1/public/games/g2/questions/card-old/answer") {
+        res.statusCode = 409;
+        return res.end(JSON.stringify({ success: false, message: "That question is no longer open. The open one is 'card-1': read pendingQuestion of GET /api/v1/public/games/{gameId}." }));
+      }
       res.end(JSON.stringify({ success: true, data: { count: 0 } }));
     });
   });
   return new Promise((resolve) => server.listen(0, () => resolve({ server, calls, url: `http://127.0.0.1:${server.address().port}` })));
 }
+
+// The look card as GET games/{id} carries it: every id an answer names.
+const QUESTION = {
+  cardId: "card-1",
+  pictures: true,
+  questions: [
+    {
+      id: "q-look",
+      question: "Which look?",
+      kind: "art_style",
+      options: [
+        { id: "question:q-look:0", label: "Cartoon", imageUrl: "https://evonx.ai/onboarding/art-styles/cartoon.jpg", recommended: false, unavailable: false },
+        { id: "question:q-look:1", label: "Pixel art", imageUrl: "https://evonx.ai/onboarding/art-styles/pixel-art.jpg", recommended: true, unavailable: false },
+      ],
+    },
+    {
+      id: "q-platform",
+      question: "Where is it played?",
+      kind: "art_platform",
+      options: [
+        { id: "question:q-platform:0", label: "Phone, upright", recommended: true, unavailable: false },
+        { id: "question:q-platform:1", label: "Computer", recommended: false, unavailable: true },
+      ],
+    },
+  ],
+};
 
 async function connect(env) {
   const transport = new StdioClientTransport({ command: process.execPath, args: ["dist/cli.js"], env: { ...process.env, ...env } });
@@ -64,5 +98,74 @@ test("without a key every tool explains how to get one", async () => {
     assert.match(result.content[0].text, /EVONX_API_KEY/);
   } finally {
     await client.close();
+  }
+});
+
+test("an open question reaches the chat with its options and is answered by their ids", async () => {
+  const api = await fakeApi();
+  const client = await connect({ EVONX_API_KEY: "evx_test", EVONX_API_URL: api.url });
+  try {
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((t) => t.name === "evonx_answer_question"));
+
+    // The status says a question waits and what it asks; the options are the card's to carry.
+    const status = await client.callTool({ name: "evonx_get_game_status", arguments: { game_id: "g2" } });
+    assert.ok(!status.isError);
+    assert.match(status.content[0].text, /waiting for the user's answer before it goes on \(Which look\? \/ Where is it played\?\)/);
+    assert.match(status.content[0].text, /evonx_show_question/);
+    assert.doesNotMatch(status.content[0].text, /question:q-look:1/);
+
+    // Showing it: the card's data for a client that draws cards, the same options as text for one that does not.
+    const show = tools.find((t) => t.name === "evonx_show_question");
+    assert.equal(show._meta.ui.resourceUri, "ui://evonx/question-card-v1.html");
+    const shown = await client.callTool({ name: "evonx_show_question", arguments: { game_id: "g2" } });
+    assert.ok(!shown.isError);
+    const card = shown.structuredContent.pendingQuestion;
+    assert.equal(shown.structuredContent.gameId, "g2");
+    assert.equal(card.cardId, "card-1");
+    assert.deepEqual(card.questions.map((q) => q.id), ["q-look", "q-platform"]);
+    assert.equal(card.questions[0].options[1].imageUrl, "https://evonx.ai/onboarding/art-styles/pixel-art.jpg");
+    assert.equal(card.questions[0].options[1].recommended, true);
+    const text = shown.content[0].text;
+    assert.match(text, /Which look\? \[question_id q-look\]/);
+    assert.match(text, /- Pixel art \(recommended\) \[option_id question:q-look:1\]/);
+    // An option the game cannot take is not offered in text.
+    assert.doesNotMatch(text, /Computer/);
+    assert.match(text, /card_id "card-1"/);
+
+    // The card itself: one self-contained page that loads nothing but EvonX's pictures.
+    const { resources } = await client.listResources();
+    assert.deepEqual(resources.map((r) => r.uri), ["ui://evonx/question-card-v1.html"]);
+    const page = (await client.readResource({ uri: "ui://evonx/question-card-v1.html" })).contents[0];
+    assert.equal(page.mimeType, "text/html;profile=mcp-app");
+    assert.deepEqual(page._meta.ui.csp, { resourceDomains: ["https://evonx.ai"] });
+    assert.match(page.text, /<div id="root"/);
+    assert.doesNotMatch(page.text, /<script[^>]+src=/);
+    assert.doesNotMatch(page.text, /<!--SCRIPT-->/);
+
+    // A game with nothing open shows no card data.
+    const none = await client.callTool({ name: "evonx_show_question", arguments: { game_id: "g1" } });
+    assert.equal(none.structuredContent.pendingQuestion, null);
+    assert.match(none.content[0].text, /No question is waiting/);
+
+    const answered = await client.callTool({
+      name: "evonx_answer_question",
+      arguments: { game_id: "g2", card_id: "card-1", answers: [{ question_id: "q-look", option_id: "question:q-look:1" }] },
+    });
+    assert.ok(!answered.isError);
+    assert.match(answered.content[0].text, /Answer sent/);
+    assert.deepEqual(api.calls.at(-1).body, { answers: [{ questionId: "q-look", optionId: "question:q-look:1" }], skip: false });
+
+    await client.callTool({ name: "evonx_answer_question", arguments: { game_id: "g2", card_id: "card-1", skip: true } });
+    assert.deepEqual(api.calls.at(-1).body, { answers: [], skip: true });
+
+    // A card EvonX has gone past: the chat is told to read the game again, in its own words, never the API's path.
+    const stale = await client.callTool({ name: "evonx_answer_question", arguments: { game_id: "g2", card_id: "card-old", skip: true } });
+    assert.ok(stale.isError);
+    assert.match(stale.content[0].text, /no longer open/);
+    assert.doesNotMatch(stale.content[0].text, /api\/v1/);
+  } finally {
+    await client.close();
+    api.server.close();
   }
 });

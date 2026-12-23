@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EvonX question</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --ink: #17171c;
+        --soft: #5d5d6b;
+        --line: #e3e3ea;
+        --tile: #f5f5f8;
+        --accent: #5b52e6;
+        --accent-ink: #ffffff;
+        --accent-soft: #ecebff;
+      }
+      :root[data-theme="dark"] {
+        --bg: #1b1b21;
+        --ink: #f3f3f6;
+        --soft: #a5a5b4;
+        --line: #33333d;
+        --tile: #24242c;
+        --accent: #a9a6ff;
+        --accent-ink: #15151b;
+        --accent-soft: #2c2b45;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #1b1b21;
+          --ink: #f3f3f6;
+          --soft: #a5a5b4;
+          --line: #33333d;
+          --tile: #24242c;
+          --accent: #a9a6ff;
+          --accent-ink: #15151b;
+          --accent-soft: #2c2b45;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+      body {
+        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: var(--ink);
+      }
+      .card {
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 16px;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+      }
+      .brand {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--soft);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .steps {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+        color: var(--soft);
+        white-space: nowrap;
+      }
+      .dot {
+        width: 18px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--line);
+      }
+      .dot.on {
+        background: var(--accent);
+      }
+      h1 {
+        font-size: 16px;
+        line-height: 1.3;
+        margin: 0 0 12px;
+        font-weight: 650;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        gap: 10px;
+        max-height: 372px;
+        overflow-y: auto;
+        padding: 2px;
+        margin: -2px;
+      }
+      .list {
+        display: grid;
+        gap: 8px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      .option {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        text-align: left;
+        background: var(--tile);
+        border: 2px solid transparent;
+        border-radius: 12px;
+        padding: 0;
+        overflow: hidden;
+      }
+      .option:hover {
+        border-color: var(--line);
+      }
+      .option[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .option:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .option:focus-visible,
+      .act:focus-visible,
+      .link:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .pic {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        object-fit: cover;
+        background: var(--line);
+      }
+      .name {
+        display: block;
+        padding: 7px 9px 8px;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+      .list .option {
+        padding: 10px 12px;
+      }
+      .list .name {
+        padding: 0;
+        font-size: 14px;
+      }
+      .note {
+        display: block;
+        margin-top: 2px;
+        font-size: 12.5px;
+        color: var(--soft);
+        font-weight: 400;
+      }
+      .tag {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+      }
+      .list .tag {
+        position: static;
+        display: inline-block;
+        margin-left: 8px;
+        vertical-align: 1px;
+      }
+      .bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      .acts {
+        display: flex;
+        gap: 8px;
+        margin-left: auto;
+      }
+      .act {
+        border: 1px solid var(--line);
+        background: transparent;
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-weight: 600;
+      }
+      .act.main {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--accent-ink);
+      }
+      .act:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .link {
+        border: 0;
+        background: none;
+        padding: 4px 0;
+        color: var(--soft);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .picked {
+        margin: 0 0 12px;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 6px;
+      }
+      .picked li {
+        display: flex;
+        gap: 8px;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 6px;
+      }
+      .picked span:first-child {
+        color: var(--soft);
+      }
+      .picked span:last-child {
+        font-weight: 600;
+        text-align: right;
+      }
+      .quiet {
+        margin: 0;
+        color: var(--soft);
+      }
+      .error {
+        margin: 10px 0 0;
+        color: #c2362b;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="card"><p class="quiet">Loading the question…</p></div>
+    <!--SCRIPT-->
+  </body>
+</html>

@@ -1,6 +1,6 @@
 {
   "name": "@evonx/mcp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "EvonX MCP server: make playable games from a prompt in Claude, Cursor, Windsurf or any MCP client. Create a game, follow its build, get a play link, publish it.",
   "mcpName": "ai.evonx/mcp",
   "type": "module",
@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-widget.mjs",
     "prepublishOnly": "npm run build",
     "start": "node dist/cli.js",
     "test": "node --test test/*.test.mjs"
@@ -45,11 +45,13 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.9.3"
   }
 }

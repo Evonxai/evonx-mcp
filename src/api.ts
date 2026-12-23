@@ -71,6 +71,19 @@ export class EvonxClient {
     return this.request<Record<string, unknown>>("POST", `/games/${encodeURIComponent(gameId)}/messages`, { message });
   }
 
+  /** Answers the question card the agent left open: an option a question, the owner's own words, or a skip. */
+  answerQuestion(
+    gameId: string,
+    cardId: string,
+    body: { answers?: { questionId: string; optionId?: string; text?: string }[]; skip?: boolean },
+  ) {
+    return this.request<Record<string, unknown>>(
+      "POST",
+      `/games/${encodeURIComponent(gameId)}/questions/${encodeURIComponent(cardId)}/answer`,
+      body,
+    );
+  }
+
   publish(gameId: string) {
     return this.request<Record<string, unknown>>("POST", `/games/${encodeURIComponent(gameId)}/publish`);
   }
