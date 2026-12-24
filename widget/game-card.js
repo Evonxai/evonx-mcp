@@ -1,6 +1,6 @@
 /**
  * EvonX's game card, drawn inside the chat (MCP Apps). One card follows one game from the message that started it: the
- * game being prepared, the question EvonX asks before it builds, the build's steps, the Play button.
+ * game being prepared, the questions EvonX asks before and while it builds, the build's steps, the Play button.
  *
  * THE CARD ASKS, NOBODY TELLS IT. A tool answers the chat at once and the chat's turn ends, while EvonX asks its question
  * seconds later and builds for minutes; a server has no way to speak into a chat whose turn is over. So the card reads the
@@ -86,9 +86,15 @@ const CAMERA = "art_camera";
 const PLATFORM = "art_platform";
 const STEP_NAMES = { [DIMENSION]: "View", [CAMERA]: "View", [LOOK]: "Look", [WORLD]: "World", [PLATFORM]: "Screen" };
 
-/** The question waiting for the user; one answered here is not asked again while EvonX takes the answer in. */
+/** Whether EvonX works on while its question is open: a drawing to pick, asked in the middle of the build. */
+const worksOn = () => ["building", "starting"].includes(state.game?.status);
+
+/**
+ * The question waiting for the user, whether the game waits for it or EvonX works on meanwhile; one answered here is not
+ * asked again while EvonX takes the answer in. A build that ended on its own (stopped, paused, crashed) shows that instead.
+ */
 function openCard() {
-  const card = state.game?.status === "needs_answer" ? state.game.pendingQuestion : null;
+  const card = state.game?.status === "needs_answer" || worksOn() ? state.game.pendingQuestion : null;
   if (!card?.questions?.length) return null;
   const { answered } = state;
   return answered?.cardId === card.cardId && Date.now() - answered.at < ANSWER_SETTLES_WITHIN ? null : card;
@@ -208,6 +214,7 @@ function drawQuestion(card) {
       : null,
     list,
     about,
+    worksOn() ? el("p", { class: "quiet" }, "EvonX keeps building while you choose.") : null,
     state.error ? el("p", { class: "error", role: "alert" }, state.error) : null,
     el(
       "div",
@@ -322,15 +329,15 @@ function draw(always = true) {
     card ? card.cardId : null, known, resting, notice, answered?.at,
     game && [game.name, game.status, game.playUrl, game.consoleUrl, game.plan, game.lastReply, changeNotSeenYet()],
   ]);
-  // A question on screen is the user's: only a new question, or none, takes it away.
-  const same = card ? drawn?.cardId === card.cardId : drawn?.next === next;
+  // A question on screen is the user's: only a new question, or none, takes it away, or the build it stood beside ending.
+  const same = card ? drawn?.cardId === card.cardId && drawn.worksOn === worksOn() : drawn?.next === next;
   if (!always && same) return;
   if (card && drawn?.cardId !== card.cardId) {
     state.step = 0;
     state.picks = {};
     state.error = null;
   }
-  drawn = { next, cardId: card?.cardId ?? null };
+  drawn = { next, cardId: card?.cardId ?? null, worksOn: worksOn() };
 
   if (!game) show(top(), el("p", { class: "quiet" }, notice ?? "Loading the game…"));
   else if (resting) show(top(), el("h1", {}, resting === "tired" ? "Still building" : "EvonX could not be reached"), actions(evonxButton(), button("Check again", () => (watch(), draw()), { main: true })));
@@ -363,7 +370,7 @@ function tell(text) {
 function tellWhereItStands() {
   const { status, playUrl, consoleUrl, lastReply } = state.game;
   const card = openCard();
-  if (card) tell(`EvonX asks the user in the card: ${card.questions.map((q) => q.question).join(" / ")} Nothing is built until they answer there.`);
+  if (card) tell(`EvonX asks the user in the card: ${card.questions.map((q) => q.question).join(" / ")} ${worksOn() ? "EvonX builds on meanwhile, without what the answer decides." : "Nothing is built until they answer there."}`);
   else if (status === "complete" && !changeNotSeenYet()) tell(`the game is ready. Play: ${playUrl ?? consoleUrl}`);
   else if (ENDED.includes(status) && status !== "complete") tell(`status ${status}. ${plain(lastReply).slice(0, 400)}`);
 }

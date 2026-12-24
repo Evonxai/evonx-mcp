@@ -6,6 +6,7 @@
 //   /            a new game, from the first message          /?open=change   a change to a finished game
 //   /?open=show  the card of a game that waits on a question /?open=refused  a change EvonX did not take (no credits)
 //   &theme=dark   &again=1 (the chat opened again: the card is handed an old answer)   &down=1 (EvonX cannot be reached)
+//   &drawing=1 (EvonX asks which drawing to build, in the middle of the build)
 //   &old=1 (with open=show: the card of a chat from 0.3.0)
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -19,6 +20,21 @@ import { GAME_CARD_URI, createServer } from "../dist/server.js";
 const port = Number(process.argv[2] ?? process.env.PORT ?? 4317);
 const root = new URL("../", import.meta.url);
 const question = JSON.parse(await readFile(new URL("scripts/preview-question.json", root), "utf8"));
+// A drawing to pick, asked while the build goes on: the pictures stand in for the game's own.
+const drawing = {
+  cardId: "drawing",
+  pictures: false,
+  questions: [
+    {
+      id: "keep",
+      question: "Which variant should keep have? The character is built from the one you pick.",
+      kind: null,
+      options: ["cartoon", "low-poly", "pixel-art"].map((look, i) => ({
+        id: `keep:${i}`, label: `Variant ${i + 1}`, description: null, value: null, imageUrl: `https://evonx.ai/onboarding/art-styles/${look}.jpg`, recommended: i === 0,
+      })),
+    },
+  ],
+};
 const STEPS = ["The valley and the castle", "The dragon flies", "Fire breath", "Knights raid the gate", "Waves and score", "Sound and menus"];
 
 // ── the pretend API ──
@@ -37,6 +53,7 @@ function game(id) {
   if (t < 5) return { ...base, status: "building" };
   const done = Math.min(Math.floor((t - 5) / 4), STEPS.length);
   const plan = { title: "Dragon Keep", done, total: STEPS.length, steps: STEPS.map((label, i) => ({ label, status: i < done ? "done" : i === done ? "in_progress" : "pending" })) };
+  if (g.drawing && !g.drawn && done > 0) return { ...base, status: done < STEPS.length ? "building" : "needs_answer", plan, pendingQuestion: drawing };
   return done < STEPS.length ? { ...base, status: "building", plan } : { ...base, status: "complete", plan, playUrl: "https://evonx.ai/play", lastReply: "Dragon Keep is ready: fly over the valley, breathe fire on the raiders and keep the gate standing for ten waves." };
 }
 async function api(url, init) {
@@ -49,7 +66,7 @@ async function api(url, init) {
     games.set(made, { made: Date.now() });
     return answer({ gameId: made, name: "Dragon Keep", runId: "r1", status: "building", consoleUrl: `https://evonx.ai/businesses/${made}` });
   }
-  if (path.endsWith("/answer")) return (games.get(id).answered = Date.now()), answer({ gameId: id, runId: "r2" });
+  if (path.endsWith("/answer")) return (games.get(id)[games.get(id).answered ? "drawn" : "answered"] = Date.now()), answer({ gameId: id, runId: "r2" });
   if (games.get(id).refuses) return answer({ gameId: id, runId: null, delivery: "answered", reply: "You are out of credits. Add credits to go on with this game.", consoleUrl: `https://evonx.ai/businesses/${id}` });
   games.get(id).changed = Date.now();
   return answer({ gameId: id, runId: "r3", consoleUrl: `https://evonx.ai/businesses/${id}` });
@@ -78,6 +95,7 @@ async function opened(params) {
   }
   // What 0.3.0 answered: the question alone, with no time on it.
   if (params.get("old")) result.structuredContent = Object.fromEntries(["gameId", "name", "status", "consoleUrl", "pendingQuestion"].map((k) => [k, result.structuredContent[k]]));
+  if (params.get("drawing")) Object.assign(games.get(gameId), { drawing: true, answered: Date.now() });
   if (params.get("down")) games.get(gameId).down = true;
   return result;
 }

@@ -8,7 +8,7 @@ import { RESOURCE_MIME_TYPE, getUiCapability, registerAppResource, registerAppTo
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.4.2";
+export const VERSION = "0.4.3";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
@@ -25,8 +25,11 @@ export const KEY_HELP =
 export const CARD_ADDRESSES = ["ui://evonx/game-card-v1.html", "ui://evonx/question-card-v1.html"] as const;
 export const GAME_CARD_URI = CARD_ADDRESSES[0];
 
-/** Where the card's pictures come from: the only address the card may load anything from. */
-const PICTURE_ORIGIN = "https://evonx.ai";
+/**
+ * Where the card's pictures come from, the only addresses it may load anything from: the looks and worlds are EvonX's own
+ * pictures, a drawing made for this game is behind a signed address of the API.
+ */
+const PICTURE_ORIGINS = ["https://evonx.ai", "https://api.evonx.ai"];
 
 /** The built card (scripts/build-widget.mjs), one self-contained file beside the compiled server. */
 const gameCardHtml = (): string => readFileSync(new URL("./widget/game-card.html", import.meta.url), "utf8");
@@ -179,11 +182,13 @@ function questionOutline(card: unknown): Row | null {
   };
 }
 
-/** What a status answer says while a question waits: nothing is built, and the question goes to the user. */
-function waitingHint(card: Row): string {
+/** What a status answer says while a question is open: whether the build waits for it, and that the question goes to the user. */
+function waitingHint(card: Row, worksOn: boolean): string {
   const asked = rows(card.questions).map((q) => String(q.question)).join(" / ");
   return (
-    `EvonX is waiting for the user's answer before it goes on (${asked}). Nothing is built until it is answered. ` +
+    (worksOn
+      ? `Still building, and EvonX asks the user something meanwhile (${asked}). What the answer decides is not built until then. `
+      : `EvonX is waiting for the user's answer before it goes on (${asked}). Nothing is built until it is answered. `) +
     "The user answers it in the game's card. If no card of this game is in front of them, show it with evonx_show_question " +
     "(this gameId): they choose, never you."
   );
@@ -306,7 +311,7 @@ export function createServer(client: EvonxClient | null): McpServer {
       title: "Get game status",
       description:
         "Where a game's build stands: status (starting | building | needs_answer | complete | not_started | stopped | paused | crashed), " +
-        "the build checklist, the agent's last reply, the question EvonX is waiting on (pendingQuestion, when status is needs_answer), " +
+        "the build checklist, the agent's last reply, the question EvonX is waiting on (pendingQuestion; with status building it asks while it builds on), " +
         "and the play / preview / published URLs once they exist.",
       inputSchema: { game_id: z.string().min(1).describe("The gameId returned by evonx_create_game or evonx_list_games.") },
       annotations: { title: "Get game status", ...READS },
@@ -316,8 +321,8 @@ export function createServer(client: EvonxClient | null): McpServer {
         const data = await c.getGame(game_id);
         const status = String(data.status ?? "unknown");
         const hint =
-          status === "needs_answer" && isRow(data.pendingQuestion)
-            ? waitingHint(data.pendingQuestion)
+          isRow(data.pendingQuestion) && (status === "needs_answer" || status === "building")
+            ? waitingHint(data.pendingQuestion, status === "building")
             : status === "complete"
               ? `The game is ready. Play: ${data.playUrl ?? data.consoleUrl}`
               : status === "building" || status === "starting"
@@ -335,7 +340,7 @@ export function createServer(client: EvonxClient | null): McpServer {
     {
       title: "Show the game's card",
       description:
-        "Put a game's live card in front of the user: the question EvonX is waiting on (status 'needs_answer') with every option " +
+        "Put a game's live card in front of the user: the question EvonX is waiting on (the status's pendingQuestion) with every option " +
         "and its picture, the build's progress, or the Play button when it is ready. Where the client draws no cards, the " +
         "question's options come back as text. For a game whose card is not in the chat already. Changes nothing.",
       inputSchema: { game_id: z.string().min(1).describe("The gameId.") },
@@ -388,7 +393,7 @@ export function createServer(client: EvonxClient | null): McpServer {
             uri,
             mimeType: RESOURCE_MIME_TYPE,
             text: gameCardHtml(),
-            _meta: { ui: { csp: { resourceDomains: [PICTURE_ORIGIN] }, prefersBorder: false } },
+            _meta: { ui: { csp: { resourceDomains: PICTURE_ORIGINS }, prefersBorder: false } },
           },
         ],
       }),
@@ -399,7 +404,7 @@ export function createServer(client: EvonxClient | null): McpServer {
     {
       title: "Answer EvonX's question",
       description:
-        "Answer the question EvonX is waiting on for a game (status 'needs_answer', its pendingQuestion), with the " +
+        "Answer the question EvonX is waiting on for a game (the status's pendingQuestion), with the " +
         "user's choice: one option per question, or the user's own words where no option fits. The choice is kept on the game " +
         "(its look and world) and EvonX goes on building. Ask the user first; pass skip only when they leave every question to EvonX. " +
         "Uses EvonX credits.",

@@ -27,6 +27,8 @@ function fakeApi() {
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "complete", playUrl: "https://x.preview.evonx.ai/" } }));
       if (req.url === "/api/v1/public/games/g2")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g2", status: "needs_answer", lastReply: "Pick a look.", pendingQuestion: QUESTION, consoleUrl: "https://evonx.ai/businesses/g2" } }));
+      if (req.url === "/api/v1/public/games/g3")
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g3", status: "building", pendingQuestion: QUESTION, consoleUrl: "https://evonx.ai/businesses/g3" } }));
       if (req.method === "POST" && req.url === "/api/v1/public/games/g2/questions/card-1/answer")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g2", sessionId: "s", runId: "r1", delivery: "started", answered: "Which look? → Pixel art" } }));
       if (req.method === "POST" && req.url === "/api/v1/public/games/g2/questions/card-old/answer") {
@@ -151,7 +153,7 @@ test("an open question reaches the chat with its options and is answered by thei
       assert.equal(content.uri, uri);
       assert.equal(content.text, page.text);
     }
-    assert.deepEqual(page._meta.ui.csp, { resourceDomains: ["https://evonx.ai"] });
+    assert.deepEqual(page._meta.ui.csp, { resourceDomains: ["https://evonx.ai", "https://api.evonx.ai"] });
     assert.match(page.text, /<div id="root"/);
     assert.doesNotMatch(page.text, /<script[^>]+src=/);
     assert.doesNotMatch(page.text, /<!--SCRIPT-->/);
@@ -236,6 +238,20 @@ test("a chat whose client draws the card is told to stop there; one whose client
     assert.doesNotMatch(await said(plain), /card in front of them|end your turn/);
   } finally {
     await Promise.all([draws.close(), plain.close()]);
+    api.server.close();
+  }
+});
+
+test("a question asked while the build goes on is put to the user too", async () => {
+  const api = await fakeApi();
+  const client = await connect({ EVONX_API_KEY: "evx_test", EVONX_API_URL: api.url });
+  try {
+    const status = await client.callTool({ name: "evonx_get_game_status", arguments: { game_id: "g3" } });
+    assert.match(status.content[0].text, /^Still building, and EvonX asks the user something meanwhile.*evonx_show_question/);
+    const read = await client.callTool({ name: "evonx_read_game_card", arguments: { game_id: "g3" } });
+    assert.deepEqual([read.structuredContent.status, read.structuredContent.pendingQuestion.cardId], ["building", "card-1"]);
+  } finally {
+    await client.close();
     api.server.close();
   }
 });
