@@ -8,7 +8,7 @@ import { RESOURCE_MIME_TYPE, getUiCapability, registerAppResource, registerAppTo
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.4.1";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
@@ -16,10 +16,14 @@ export const KEY_HELP =
 
 /**
  * The game card a chat draws in place (MCP Apps): one card that follows a game from the message that started it, through
- * EvonX's question and the build, to the Play button. The address carries a version: a client keeps a card it has loaded,
- * so a card that changes in a way an old copy would break gets a new address.
+ * EvonX's question and the build, to the Play button.
+ *
+ * EVERY ADDRESS THE CARD WAS EVER PUBLISHED AT, newest first; the tools name the first. A client keeps a card it has loaded,
+ * so a card that changes in a way an old copy would break gets a new address, put in front. None is taken away: chats keep
+ * the address they were given, and all of them open today's card, which reads the game by its id.
  */
-export const GAME_CARD_URI = "ui://evonx/game-card-v1.html";
+export const CARD_ADDRESSES = ["ui://evonx/game-card-v1.html", "ui://evonx/question-card-v1.html"] as const;
+export const GAME_CARD_URI = CARD_ADDRESSES[0];
 
 /** Where the card's pictures come from: the only address the card may load anything from. */
 const PICTURE_ORIGIN = "https://evonx.ai";
@@ -368,22 +372,23 @@ export function createServer(client: EvonxClient | null): McpServer {
       }),
   );
 
-  registerAppResource(
-    server,
-    "EvonX game card",
-    GAME_CARD_URI,
-    { description: "A game as a live card: the question EvonX asks before it builds, each option with its picture, then the build's steps and the Play button." },
-    async () => ({
-      contents: [
-        {
-          uri: GAME_CARD_URI,
-          mimeType: RESOURCE_MIME_TYPE,
-          text: gameCardHtml(),
-          _meta: { ui: { csp: { resourceDomains: [PICTURE_ORIGIN] }, prefersBorder: false } },
-        },
-      ],
-    }),
-  );
+  for (const uri of CARD_ADDRESSES)
+    registerAppResource(
+      server,
+      uri === GAME_CARD_URI ? "EvonX game card" : `EvonX game card (${uri})`,
+      uri,
+      { description: "A game as a live card: the question EvonX asks before it builds, each option with its picture, then the build's steps and the Play button." },
+      async () => ({
+        contents: [
+          {
+            uri,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: gameCardHtml(),
+            _meta: { ui: { csp: { resourceDomains: [PICTURE_ORIGIN] }, prefersBorder: false } },
+          },
+        ],
+      }),
+    );
 
   server.registerTool(
     "evonx_answer_question",

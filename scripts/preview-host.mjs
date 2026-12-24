@@ -6,6 +6,7 @@
 //   /            a new game, from the first message          /?open=change   a change to a finished game
 //   /?open=show  the card of a game that waits on a question /?open=refused  a change EvonX did not take (no credits)
 //   &theme=dark   &again=1 (the chat opened again: the card is handed an old answer)   &down=1 (EvonX cannot be reached)
+//   &old=1 (with open=show: the card of a chat from 0.3.0)
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { build } from "esbuild";
@@ -75,6 +76,8 @@ async function opened(params) {
     result.structuredContent.at = new Date(Date.now() - 3_600_000).toISOString();
     Object.assign(games.get(gameId), { answered: 1 });
   }
+  // What 0.3.0 answered: the question alone, with no time on it.
+  if (params.get("old")) result.structuredContent = Object.fromEntries(["gameId", "name", "status", "consoleUrl", "pendingQuestion"].map((k) => [k, result.structuredContent[k]]));
   if (params.get("down")) games.get(gameId).down = true;
   return result;
 }

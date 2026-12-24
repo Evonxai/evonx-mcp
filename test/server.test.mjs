@@ -142,9 +142,15 @@ test("an open question reaches the chat with its options and is answered by thei
 
     // The card itself: one self-contained page that loads nothing but EvonX's pictures.
     const { resources } = await client.listResources();
-    assert.deepEqual(resources.map((r) => r.uri), ["ui://evonx/game-card-v1.html"]);
+    assert.deepEqual(resources.map((r) => r.uri), ["ui://evonx/game-card-v1.html", "ui://evonx/question-card-v1.html"]);
     const page = (await client.readResource({ uri: "ui://evonx/game-card-v1.html" })).contents[0];
     assert.equal(page.mimeType, "text/html;profile=mcp-app");
+    // Every address the card was ever published at opens today's card: a chat keeps the one it was given.
+    for (const { uri } of resources) {
+      const [content] = (await client.readResource({ uri })).contents;
+      assert.equal(content.uri, uri);
+      assert.equal(content.text, page.text);
+    }
     assert.deepEqual(page._meta.ui.csp, { resourceDomains: ["https://evonx.ai"] });
     assert.match(page.text, /<div id="root"/);
     assert.doesNotMatch(page.text, /<script[^>]+src=/);
