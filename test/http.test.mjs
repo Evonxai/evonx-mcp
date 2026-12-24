@@ -88,12 +88,12 @@ const post = (url, credential, body, headers = {}) =>
 
 const PING = { jsonrpc: "2.0", id: 1, method: "ping" };
 
-test("over HTTP: lists the eleven tools and drives a game from prompt to play URL", async () => {
+test("over HTTP: lists the twelve tools and drives a game from prompt to play URL", async () => {
   const it = await start();
   const client = await connect(it.url, ALICE);
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 11);
+    assert.equal(tools.length, 12);
     for (const tool of tools) assert.ok(tool.title && tool.annotations, `${tool.name} has a title and annotations`);
     // Directories (Claude's among them) ask every tool that changes something to say so: a tool that writes
     // is never read-only and always destructive, so the client asks the user before it runs.
@@ -114,6 +114,8 @@ test("over HTTP: lists the eleven tools and drives a game from prompt to play UR
     const created = await client.callTool({ name: "evonx_create_game", arguments: { prompt: "A bubble shooter" } });
     assert.ok(!created.isError);
     assert.match(created.content[0].text, /gameId g1/);
+    // Over HTTP a request stands alone and does not say whether its client draws cards: the answer covers both.
+    assert.match(created.content[0].text, /Where this client draws cards: .* Where it draws none .*Read the game's status/);
     const sent = it.api.calls.find((c) => c.method === "POST" && c.url === "/api/v1/public/games");
     assert.deepEqual(sent.body, { prompt: "A bubble shooter" });
     assert.equal(sent.credential, ALICE);

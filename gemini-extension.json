@@ -1,6 +1,6 @@
 {
   "name": "evonx",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Build and publish real playable 2D and 3D mobile and browser games from a prompt with the EvonX AI game maker.",
   "mcpServers": {
     "evonx": {

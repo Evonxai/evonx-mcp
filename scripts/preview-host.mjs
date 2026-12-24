@@ -1,99 +1,132 @@
-// A stand-in chat for looking at the question card on this machine: it frames the built card (dist/widget/question.html),
-// speaks the MCP Apps host side to it, hands it a look card like the API's, and lists what the card asks of the chat
-// (tool calls, messages) on the page. Development only; nothing here ships.
-//   node scripts/preview-host.mjs [port] [card.json]   card.json: what evonx_show_question answered (its structuredContent)
+// A stand-in chat for looking at the game card on this machine. The page frames the built card and speaks the MCP Apps host
+// side to it; every tool goes through the real server (dist/) to a pretend EvonX API that plays a game's life in seconds:
+// prepared, a question (preview-question.json), the build's steps, done. What the card asks of the chat is listed under it.
+// Development only; nothing here ships.
+//   node scripts/preview-host.mjs [port]      then open one of:
+//   /            a new game, from the first message          /?open=change   a change to a finished game
+//   /?open=show  the card of a game that waits on a question /?open=refused  a change EvonX did not take (no credits)
+//   &theme=dark   &again=1 (the chat opened again: the card is handed an old answer)   &down=1 (EvonX cannot be reached)
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { build } from "esbuild";
-import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { createServer as createHttp } from "node:http";
 import { readFile } from "node:fs/promises";
+import { EvonxClient } from "../dist/api.js";
+import { GAME_CARD_URI, createServer } from "../dist/server.js";
 
 const port = Number(process.argv[2] ?? process.env.PORT ?? 4317);
 const root = new URL("../", import.meta.url);
+const question = JSON.parse(await readFile(new URL("scripts/preview-question.json", root), "utf8"));
+const STEPS = ["The valley and the castle", "The dragon flies", "Fire breath", "Knights raid the gate", "Waves and score", "Sound and menus"];
 
-const styles = [
-  ["realistic-casual", "Realistic Casual"], ["casual", "Royal Casual"], ["realistic", "AAA Realistic"], ["toon-casual", "Toon Casual"],
-  ["hybrid-casual", "Hybrid Casual"], ["minimal-casual", "Minimal Casual"], ["cube-hybrid-casual", "Cube Hybrid Casual"], ["cartoon", "Cartoon"],
-  ["pixel-art", "Pixel Art"], ["painted", "Painted"], ["fantasy-mmo", "Fantasy MMO"], ["anime", "Anime"],
-];
-const themes = [
-  ["fantasy-medieval", "Fantasy Medieval"], ["sci-fi", "Sci-Fi"], ["cyberpunk", "Cyberpunk"], ["pirate", "Pirate"], ["western", "Western"],
-  ["zombie", "Zombie"], ["samurai", "Samurai"], ["steampunk", "Steampunk"], ["mythology", "Mythology"], ["modern-city", "Modern City"],
-  ["military", "Military"], ["horror", "Horror"], ["frozen-survival", "Frozen Survival"], ["post-apocalyptic", "Post-Apocalyptic"],
-];
-const options = (question, rows, folder, recommended) =>
-  rows.map(([value, label], i) => ({
-    id: `question:${question}:${i}`, label, description: null, value,
-    imageUrl: folder ? `https://evonx.ai/onboarding/${folder}/${value}.jpg` : null,
-    recommended: value === recommended, unavailable: false,
-  }));
-const sample = {
-  gameId: "game-1", name: "Gem Garden", status: "needs_answer", consoleUrl: "https://evonx.ai/businesses/game-1",
-  pendingQuestion: {
-    cardId: "card-1", pictures: true,
-    questions: [
-      { id: "aaaaaaaaaaaa", question: "Which look should Gem Garden have?", kind: "art_style", options: options("aaaaaaaaaaaa", styles, "art-styles", "toon-casual") },
-      { id: "bbbbbbbbbbbb", question: "Which world is it set in?", kind: "art_theme", options: options("bbbbbbbbbbbb", themes, "art-themes", "fantasy-medieval") },
-      {
-        id: "cccccccccccc", question: "Where is it played?", kind: "art_platform",
-        options: [
-          { id: "question:cccccccccccc:0", label: "Phone, upright", description: "One thumb, portrait.", value: "portrait", imageUrl: null, recommended: true, unavailable: false },
-          { id: "question:cccccccccccc:1", label: "Phone, sideways", description: "Two thumbs, landscape.", value: "landscape", imageUrl: null, recommended: false, unavailable: false },
-          { id: "question:cccccccccccc:2", label: "Computer", description: "Keyboard and mouse.", value: "desktop", imageUrl: null, recommended: false, unavailable: true },
-        ],
-      },
-    ],
-  },
-};
+// ── the pretend API ──
+const games = new Map();
+const ago = (since) => (Date.now() - since) / 1000;
+function game(id) {
+  const g = games.get(id);
+  const base = { gameId: id, name: "Dragon Keep", consoleUrl: `https://evonx.ai/businesses/${id}`, pendingQuestion: null, plan: null, lastReply: null, playUrl: null };
+  if (g.changed) {
+    const done = ago(g.changed) > 14;
+    // The work shows a moment after it was asked, as on EvonX.
+    return { ...base, status: ago(g.changed) < 2 || done ? "complete" : "building", playUrl: "https://evonx.ai/play", lastReply: done ? "It is **night** now: the castle's torches are lit and the knights carry lanterns." : "The game is ready." };
+  }
+  if (!g.answered) return ago(g.made) < 7 ? { ...base, status: "building" } : { ...base, status: "needs_answer", pendingQuestion: question, lastReply: "Pick a look." };
+  const t = ago(g.answered);
+  if (t < 5) return { ...base, status: "building" };
+  const done = Math.min(Math.floor((t - 5) / 4), STEPS.length);
+  const plan = { title: "Dragon Keep", done, total: STEPS.length, steps: STEPS.map((label, i) => ({ label, status: i < done ? "done" : i === done ? "in_progress" : "pending" })) };
+  return done < STEPS.length ? { ...base, status: "building", plan } : { ...base, status: "complete", plan, playUrl: "https://evonx.ai/play", lastReply: "Dragon Keep is ready: fly over the valley, breathe fire on the raiders and keep the gate standing for ten waves." };
+}
+async function api(url, init) {
+  const path = new URL(url).pathname.replace("/api/v1/public", "");
+  const answer = (data) => new Response(JSON.stringify({ success: true, data }), { status: 200 });
+  const id = path.split("/")[2];
+  if (init.method === "GET") return games.get(id)?.down ? new Response("", { status: 503 }) : answer(game(id));
+  if (path === "/games") {
+    const made = randomUUID();
+    games.set(made, { made: Date.now() });
+    return answer({ gameId: made, name: "Dragon Keep", runId: "r1", status: "building", consoleUrl: `https://evonx.ai/businesses/${made}` });
+  }
+  if (path.endsWith("/answer")) return (games.get(id).answered = Date.now()), answer({ gameId: id, runId: "r2" });
+  if (games.get(id).refuses) return answer({ gameId: id, runId: null, delivery: "answered", reply: "You are out of credits. Add credits to go on with this game.", consoleUrl: `https://evonx.ai/businesses/${id}` });
+  games.get(id).changed = Date.now();
+  return answer({ gameId: id, runId: "r3", consoleUrl: `https://evonx.ai/businesses/${id}` });
+}
 
-const fixture = process.argv[3] ? JSON.parse(await readFile(process.argv[3], "utf8")) : sample;
+const client = new Client({ name: "preview", version: "1" });
+const [here, there] = InMemoryTransport.createLinkedPair();
+await createServer(new EvonxClient("evx_preview", "https://api.invalid", api)).connect(there);
+await client.connect(here);
 
+/** What the chat's model called, before the card came up. */
+async function opened(params) {
+  const call = (name, args) => client.callTool({ name, arguments: args });
+  const kind = params.get("open") ?? "create";
+  let result;
+  if (kind === "create") result = await call("evonx_create_game", { prompt: "A dragon guards its keep" });
+  else {
+    const id = randomUUID();
+    games.set(id, { made: 0, answered: kind === "show" ? null : 1, refuses: kind === "refused" });
+    result = kind === "show" ? await call("evonx_show_question", { game_id: id }) : await call("evonx_send_message", { game_id: id, message: "Make it night" });
+  }
+  const { gameId } = result.structuredContent;
+  if (params.get("again")) {
+    result.structuredContent.at = new Date(Date.now() - 3_600_000).toISOString();
+    Object.assign(games.get(gameId), { answered: 1 });
+  }
+  if (params.get("down")) games.get(gameId).down = true;
+  return result;
+}
+
+// ── the pretend chat ──
 const hostSource = `
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
-const fixture = ${JSON.stringify(fixture)};
+const params = new URLSearchParams(location.search);
+const theme = params.get("theme") === "dark" ? "dark" : "light";
+document.documentElement.dataset.theme = theme;
 const frame = document.getElementById("card");
 const log = document.getElementById("log");
-const say = (kind, data) => { const li = document.createElement("li"); li.textContent = kind + " " + JSON.stringify(data); li.dataset.kind = kind; log.append(li); };
-const dark = new URLSearchParams(location.search).get("theme") === "dark";
-document.documentElement.dataset.theme = dark ? "dark" : "light";
-const fail = new URLSearchParams(location.search).get("fail") === "1";
-{
-  const bridge = new AppBridge(null, { name: "Card preview host", version: "1.0.0" }, { serverTools: {}, message: { text: {} }, logging: {} }, { hostContext: { theme: dark ? "dark" : "light" } });
-  bridge.oncalltool = async (params) => {
-    say("tools/call", params);
-    return fail
-      ? { isError: true, content: [{ type: "text", text: "EvonX API error (409): That question is no longer open." }] }
-      : { content: [{ type: "text", text: "Answer sent." }] };
-  };
-  bridge.onmessage = async (params) => { say("ui/message", params); return {}; };
-  bridge.onsizechange = ({ height }) => { if (height) frame.style.height = height + "px"; };
-  bridge.oninitialized = () => {
-    bridge.sendToolInput({ arguments: { game_id: fixture.gameId } });
-    bridge.sendToolResult({ content: [{ type: "text", text: "shown" }], structuredContent: fixture });
-  };
-  // The chat listens before the card loads, so the card's first word is never missed.
-  await bridge.connect(new PostMessageTransport(frame.contentWindow, frame.contentWindow));
-  frame.src = "/card";
-}
+const say = (kind, data) => { const li = document.createElement("li"); li.textContent = new Date().toISOString().slice(14, 19) + " " + kind + " " + JSON.stringify(data); li.dataset.kind = kind; log.append(li); };
+const post = async (path, body) => (await fetch(path, { method: "POST", body: JSON.stringify(body) })).json();
+const result = await post("/open" + location.search, {});
+const bridge = new AppBridge(null, { name: "Card preview host", version: "1.0.0" }, { serverTools: {}, openLinks: {}, updateModelContext: { text: {} }, message: { text: {} }, logging: {} }, { hostContext: { theme } });
+bridge.oncalltool = async (call) => { say("tools/call", call); return post("/tool", call); };
+bridge.onmessage = async (message) => { say("ui/message", message); return {}; };
+bridge.onupdatemodelcontext = async (context) => { say("model context", context.content[0].text); return {}; };
+bridge.onopenlink = async ({ url }) => { say("open link", url); return {}; };
+bridge.onsizechange = ({ height }) => { if (height) frame.style.height = height + "px"; };
+bridge.oninitialized = () => { bridge.sendToolInput({ arguments: {} }); bridge.sendToolResult(result); };
+// The chat listens before the card loads, so the card's first word is never missed.
+await bridge.connect(new PostMessageTransport(frame.contentWindow, frame.contentWindow));
+frame.src = "/card";
 `;
 
 const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Card preview</title>
 <style>
+  html[data-theme="dark"] { color-scheme: dark; }
   html[data-theme="dark"] body { background: #212121; color: #eee; }
-  body { font: 14px system-ui; margin: 0; padding: 24px; background: #fff; color: #222; }
+  body { font: 14px system-ui; margin: 0; padding: 24px 16px; background: #fff; color: #222; }
   .chat { max-width: 720px; margin: 0 auto; }
   .bubble { margin: 0 0 12px auto; width: fit-content; background: #8882; padding: 8px 14px; border-radius: 16px; }
-  iframe { width: 100%; height: 200px; border: 0; display: block; }
+  iframe { width: 100%; height: 120px; border: 0; display: block; }
   ol { font: 12px ui-monospace, monospace; padding-left: 20px; opacity: .8; word-break: break-all; }
 </style></head><body><div class="chat">
-<p class="bubble">Make a match-3 game called Gem Garden</p>
-<iframe id="card" title="EvonX question card"></iframe>
+<p class="bubble">Make a game where a dragon guards its keep</p>
+<iframe id="card" title="EvonX game card"></iframe>
 <ol id="log"></ol></div><script type="module" src="/host.js"></script></body></html>`;
 
-const host = await build({ stdin: { contents: hostSource, resolveDir: root.pathname, loader: "js" }, bundle: true, format: "esm", write: false });
+const host = await build({ stdin: { contents: hostSource, resolveDir: root.pathname, loader: "js" }, bundle: true, format: "esm", target: "es2022", write: false });
 
-createServer(async (req, res) => {
-  const path = new URL(req.url, "http://x").pathname;
-  if (path === "/host.js") return res.writeHead(200, { "Content-Type": "text/javascript" }).end(host.outputFiles[0].text);
-  if (path === "/card") return res.writeHead(200, { "Content-Type": "text/html", "Cache-Control": "no-store" }).end(await readFile(new URL("dist/widget/question.html", root)));
-  if (path === "/") return res.writeHead(200, { "Content-Type": "text/html" }).end(page);
+createHttp(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  const send = (type, body) => res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" }).end(body);
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  if (url.pathname === "/host.js") return send("text/javascript", host.outputFiles[0].text);
+  if (url.pathname === "/card") return send("text/html", (await client.readResource({ uri: GAME_CARD_URI })).contents[0].text);
+  if (url.pathname === "/open") return send("application/json", JSON.stringify(await opened(url.searchParams)));
+  if (url.pathname === "/tool") return send("application/json", JSON.stringify(await client.callTool(JSON.parse(body))));
+  if (url.pathname === "/") return send("text/html", page);
   res.writeHead(404).end();
 }).listen(port, "127.0.0.1", () => console.log(`card preview: http://127.0.0.1:${port}/`));

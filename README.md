@@ -20,17 +20,25 @@ shooter, runner, merge, tower defense, idle, racing, puzzle and 3D games.
 
 | Tool | What it does |
 | --- | --- |
-| `evonx_create_game` | Start a new game from a text prompt (optionally from a template). Returns a `gameId`. |
+| `evonx_create_game` | Start a new game from a text prompt and show its live card. Returns a `gameId`. |
 | `evonx_get_game_status` | Build state (`building`, `complete`…), the build checklist, the agent's last reply and the play URLs. |
 | `evonx_get_play_url` | The link to play: the published address if there is one, else the live preview. |
 | `evonx_list_templates` | The game kinds EvonX ships as tested templates (match-3, bubble shooter, runner, merge, tower defense, 3D…). |
 | `evonx_list_games` | Your games, newest first. |
-| `evonx_show_question` | Show the question EvonX asks before it builds (the game's view, look, world) as a card with pictures, in clients that draw MCP Apps; as text elsewhere. |
+| `evonx_show_question` | Show a game's live card: the question EvonX asks before it builds (the game's view, look, world) with its pictures, the build or the Play button. As text in clients that draw no cards. |
 | `evonx_answer_question` | Answer the question EvonX asks before it builds (the game's view, look, world): the user's pick, by option. |
-| `evonx_send_message` | Ask for a change to a game ("add 20 levels", "make it night time"). |
+| `evonx_send_message` | Ask for a change to a game ("add 20 levels", "make it night time") and show its live card. |
 | `evonx_get_messages` | Read a game's chat: what was asked and what the agent answered. |
 | `evonx_publish_game` | Publish a game to its permanent public address. |
 | `evonx_whoami` | Your account, plan and credits left. |
+| `evonx_read_game_card` | What a game's card shows now. The card calls it by itself; clients keep it from the model. |
+
+### The live card
+
+In clients that draw [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) (ChatGPT and Claude among them), a new game opens one card in the
+chat with the first message. It follows the game by itself: EvonX's question about the view, look and world, each option
+with its picture, then the build's steps, then the Play button. A change to a game opens the same card. In other clients
+the assistant reads the status and asks the question as text.
 
 ## Hosted server (nothing to install)
 

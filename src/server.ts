@@ -1,30 +1,31 @@
 /**
- * The EvonX MCP server itself: the eleven tools and the question card (an MCP Apps view), defined once. The transport is the caller's choice:
+ * The EvonX MCP server itself: the twelve tools and the game card (an MCP Apps view), defined once. The transport is the caller's choice:
  * stdio (index.ts, one user, the key in EVONX_API_KEY) or Streamable HTTP (http.ts, a client per request).
  */
 import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { RESOURCE_MIME_TYPE, registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import { RESOURCE_MIME_TYPE, getUiCapability, registerAppResource, registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
   "It acts as your account and uses your normal EvonX credits.";
 
 /**
- * The question card a chat draws in place (MCP Apps). The address carries a version: a client keeps a card it has
- * loaded, so a card that changes in a way an old copy would break gets a new address.
+ * The game card a chat draws in place (MCP Apps): one card that follows a game from the message that started it, through
+ * EvonX's question and the build, to the Play button. The address carries a version: a client keeps a card it has loaded,
+ * so a card that changes in a way an old copy would break gets a new address.
  */
-export const QUESTION_CARD_URI = "ui://evonx/question-card-v1.html";
+export const GAME_CARD_URI = "ui://evonx/game-card-v1.html";
 
 /** Where the card's pictures come from: the only address the card may load anything from. */
 const PICTURE_ORIGIN = "https://evonx.ai";
 
 /** The built card (scripts/build-widget.mjs), one self-contained file beside the compiled server. */
-const questionCardHtml = (): string => readFileSync(new URL("./widget/question.html", import.meta.url), "utf8");
+const gameCardHtml = (): string => readFileSync(new URL("./widget/game-card.html", import.meta.url), "utf8");
 
 type ToolResult = {
   content: { type: "text"; text: string }[];
@@ -76,12 +77,94 @@ function cardOf(card: Row): Row {
         description: text(o.description),
         value: text(o.value),
         imageUrl: text(o.imageUrl),
+        dimension: text(o.dimension),
         recommended: o.recommended === true,
         unavailable: o.unavailable === true,
       })),
     })),
   };
 }
+
+/** The game as the card draws it. `change`: the card was opened by a change to a game that was there already. */
+function gameCard(data: Row, gameId: string, change = false): Row {
+  const plan = isRow(data.plan) ? data.plan : null;
+  return {
+    gameId: String(data.gameId ?? gameId),
+    name: text(data.name),
+    status: String(data.status ?? "unknown"),
+    change,
+    // When this was true: a chat opened again hands the card its first answer, and the card then reads the game anew.
+    at: new Date().toISOString(),
+    plan: plan && {
+      title: text(plan.title),
+      done: Number(plan.done ?? 0),
+      total: Number(plan.total ?? 0),
+      steps: rows(plan.steps).map((s) => ({ label: String(s.label ?? ""), status: String(s.status ?? "") })),
+    },
+    pendingQuestion: isRow(data.pendingQuestion) ? cardOf(data.pendingQuestion) : null,
+    lastReply: text(data.lastReply) ?? text(data.reply),
+    playUrl: text(data.playUrl),
+    consoleUrl: text(data.consoleUrl),
+  };
+}
+
+const GAME_CARD_SHAPE = {
+  gameId: z.string(),
+  name: z.string().nullable(),
+  status: z.string(),
+  change: z.boolean(),
+  at: z.string(),
+  plan: z
+    .object({
+      title: z.string().nullable(),
+      done: z.number(),
+      total: z.number(),
+      steps: z.array(z.object({ label: z.string(), status: z.string() })),
+    })
+    .nullable(),
+  pendingQuestion: z
+    .object({
+      cardId: z.string(),
+      pictures: z.boolean(),
+      questions: z.array(
+        z.object({
+          id: z.string(),
+          question: z.string(),
+          kind: z.string().nullable(),
+          options: z.array(
+            z.object({
+              id: z.string(),
+              label: z.string(),
+              description: z.string().nullable(),
+              value: z.string().nullable(),
+              imageUrl: z.string().nullable(),
+              dimension: z.string().nullable(),
+              recommended: z.boolean(),
+              unavailable: z.boolean(),
+            }),
+          ),
+        }),
+      ),
+    })
+    .nullable(),
+  lastReply: z.string().nullable(),
+  playUrl: z.string().nullable(),
+  consoleUrl: z.string().nullable(),
+};
+
+/** A tool whose answer the chat draws as the game card. */
+const SHOWS_CARD = { ui: { resourceUri: GAME_CARD_URI } };
+
+/** What the chat is told where a card follows the game. */
+const CARD_FOLLOWS =
+  "The user now has the game's card in front of them: it follows the build by itself, shows EvonX's question when there is " +
+  "one, and the Play button when the game is ready. Say one short line and end your turn.";
+
+/** What the chat does itself where no card follows the game. */
+const NO_CARD_FOLLOWS =
+  "Read the game's status with this gameId in about 30 seconds, and keep reading: EvonX either builds the game (a few minutes, " +
+  "until status is 'complete') or first asks the user about its look (status 'needs_answer', often within the first minute). " +
+  "Nothing is built while a question waits, so do not leave the user before you know which.";
 
 /** The question in a status answer: what is asked and how many choices, never the options (the card carries those). */
 function questionOutline(card: unknown): Row | null {
@@ -97,7 +180,8 @@ function waitingHint(card: Row): string {
   const asked = rows(card.questions).map((q) => String(q.question)).join(" / ");
   return (
     `EvonX is waiting for the user's answer before it goes on (${asked}). Nothing is built until it is answered. ` +
-    "Show the question to the user now with evonx_show_question (this gameId): they choose, never you."
+    "The user answers it in the game's card. If no card of this game is in front of them, show it with evonx_show_question " +
+    "(this gameId): they choose, never you."
   );
 }
 
@@ -134,17 +218,28 @@ export function createServer(client: EvonxClient | null): McpServer {
     {
       instructions:
         "EvonX makes complete, playable mobile and browser games from a description. Typical flow: " +
-        "(1) optionally evonx_list_templates to find a matching game kind; " +
-        "(2) evonx_create_game with the user's idea; " +
-        "(3) poll evonx_get_game_status every ~30 seconds until status is 'complete' (a first build takes a few minutes); " +
-        "when status is 'needs_answer', EvonX asked the user something first (the game's view, look, world…): call " +
-        "evonx_show_question to put it in front of the user (a card with pictures where the client draws one, which answers by " +
-        "itself; elsewhere the options as text, answered with evonx_answer_question), then keep polling; " +
-        "(4) give the user playUrl (or consoleUrl to keep editing in EvonX). " +
+        "(1) evonx_create_game with the user's idea, as they said it; " +
+        "(2) poll evonx_get_game_status every ~30 seconds until status is 'complete' (a first build takes a few minutes); " +
+        "when status is 'needs_answer', EvonX asked the user something first (the game's view, look, world…) and builds nothing " +
+        "until they answer: call evonx_show_question to put it in front of the user, send their choice with " +
+        "evonx_answer_question, then keep polling. Where an answer says the game's card is in front of the user, the card does " +
+        "all of (2) by itself and you do not; " +
+        "(3) give the user playUrl (or consoleUrl to keep editing in EvonX). " +
+        "Start from a template only when the user asks for one. " +
         "Use evonx_send_message to ask for changes to an existing game and evonx_publish_game for a permanent public link. " +
         "Every build uses the user's EvonX credits, so do not create games the user did not ask for.",
     },
   );
+
+  /**
+   * How the chat goes on after a game was started or changed. A client that keeps its connection said at the start whether
+   * it draws cards; over HTTP every request stands alone, so there the answer covers both.
+   */
+  const goesOn = (): string => {
+    const client = server.server.getClientCapabilities();
+    if (!client) return `Where this client draws cards: ${CARD_FOLLOWS} Where it draws none (the user sees no card): ${NO_CARD_FOLLOWS}`;
+    return getUiCapability(client) ? CARD_FOLLOWS : NO_CARD_FOLLOWS;
+  };
 
   const run = async (fn: (c: EvonxClient) => Promise<ToolResult>): Promise<ToolResult> => {
     if (!client) return { content: [{ type: "text", text: KEY_HELP }], isError: true };
@@ -155,14 +250,15 @@ export function createServer(client: EvonxClient | null): McpServer {
     }
   };
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "evonx_create_game",
     {
       title: "Create a game",
       description:
-        "Start a new playable game from a text prompt. Returns a gameId at once; the build runs on EvonX " +
-        "for a few minutes. EvonX may first ask the user how the game should look; the game's status then says " +
-        "'needs_answer' and carries the question. Uses the account's EvonX credits.",
+        "Start a new playable game from a text prompt and show its live card, which follows the build. Returns a gameId at once; " +
+        "the build runs on EvonX for a few minutes. EvonX may first ask the user how the game should look: the card shows the " +
+        "question with its pictures, and the game's status says 'needs_answer'. Uses the account's EvonX credits.",
       inputSchema: {
         prompt: z
           .string()
@@ -173,23 +269,26 @@ export function createServer(client: EvonxClient | null): McpServer {
         template: z
           .string()
           .optional()
-          .describe("Optional template id or title from evonx_list_templates to start from a specific game kind."),
+          .describe("Only when the user asks to start from a named template: its id or title. Otherwise leave it out."),
       },
+      outputSchema: GAME_CARD_SHAPE,
       // Stays inside the signed-in workspace (openWorldHint false); spends credits, which cannot be taken back.
       annotations: { title: "Create a game", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      _meta: SHOWS_CARD,
     },
     async ({ prompt, name, template }) =>
       run(async (c) => {
         const data = await c.createGame({ prompt, name, template });
         const started = data.status === "building";
-        return ok(
-          started
-            ? `Game started (gameId ${data.gameId}). Call evonx_get_game_status with this gameId in about 30 seconds: ` +
-              "EvonX either builds it (a few minutes, until status is 'complete') or first asks the user about the game's look " +
-              "(status 'needs_answer', with the question and its options). Nothing is built while a question waits."
-            : `The game was created but did not start building: ${data.reply ?? "see the console"}.`,
-          without(data, "sessionId", "runId", "delivery", "next"),
-        );
+        return {
+          ...ok(
+            started
+              ? `Game started (gameId ${data.gameId}). ${goesOn()}`
+              : `The game was created but did not start building: ${data.reply ?? "see the console"}.`,
+            without(data, "sessionId", "runId", "delivery", "next"),
+          ),
+          structuredContent: gameCard(data, String(data.gameId ?? "")),
+        };
       }),
   );
 
@@ -226,74 +325,60 @@ export function createServer(client: EvonxClient | null): McpServer {
     server,
     "evonx_show_question",
     {
-      title: "Show EvonX's question",
+      title: "Show the game's card",
       description:
-        "Put the question EvonX is waiting on for a game (status 'needs_answer') in front of the user: a card with every option " +
-        "and its picture, the recommended one marked, where the client draws cards; the same options as text elsewhere. " +
-        "Call it once per open question, after the game's status said one is waiting. Changes nothing.",
+        "Put a game's live card in front of the user: the question EvonX is waiting on (status 'needs_answer') with every option " +
+        "and its picture, the build's progress, or the Play button when it is ready. Where the client draws no cards, the " +
+        "question's options come back as text. For a game whose card is not in the chat already. Changes nothing.",
       inputSchema: { game_id: z.string().min(1).describe("The gameId.") },
-      outputSchema: {
-        gameId: z.string(),
-        name: z.string().nullable().optional(),
-        status: z.string(),
-        consoleUrl: z.string().nullable().optional(),
-        pendingQuestion: z
-          .object({
-            cardId: z.string(),
-            pictures: z.boolean().optional(),
-            questions: z.array(
-              z.object({
-                id: z.string(),
-                question: z.string(),
-                kind: z.string().nullable().optional(),
-                options: z.array(
-                  z.object({
-                    id: z.string(),
-                    label: z.string(),
-                    description: z.string().nullable().optional(),
-                    value: z.string().nullable().optional(),
-                    imageUrl: z.string().nullable().optional(),
-                    recommended: z.boolean().optional(),
-                    unavailable: z.boolean().optional(),
-                  }),
-                ),
-              }),
-            ),
-          })
-          .nullable(),
-      },
-      annotations: { title: "Show EvonX's question", ...READS },
-      _meta: { ui: { resourceUri: QUESTION_CARD_URI } },
+      outputSchema: GAME_CARD_SHAPE,
+      annotations: { title: "Show the game's card", ...READS },
+      _meta: SHOWS_CARD,
     },
     async ({ game_id }) =>
       run(async (c) => {
         const data = await c.getGame(game_id);
-        const card = isRow(data.pendingQuestion) ? data.pendingQuestion : null;
-        const shown = {
-          gameId: String(data.gameId ?? game_id),
-          name: typeof data.name === "string" ? data.name : null,
-          status: String(data.status ?? "unknown"),
-          consoleUrl: typeof data.consoleUrl === "string" ? data.consoleUrl : null,
-          pendingQuestion: card ? cardOf(card) : null,
-        };
+        const shown = gameCard(data, game_id);
+        const question = shown.pendingQuestion as Row | null;
         return {
-          content: [{ type: "text", text: card ? questionHint(shown.pendingQuestion as Row) : "No question is waiting for this game. Its status says where the build stands." }],
+          content: [{ type: "text", text: question ? questionHint(question) : `No question is waiting for this game (status: ${shown.status}).` }],
           structuredContent: shown,
         };
       }),
   );
 
+  // The card's own eyes: a client hides it from its model, which reads the game's status with the tool above.
+  registerAppTool(
+    server,
+    "evonx_read_game_card",
+    {
+      title: "Read the game's card",
+      description:
+        "What a game's card on screen shows now: the open question with its options, the build's steps, the play link. " +
+        "Read by the card itself every few seconds while a game is being made. Changes nothing.",
+      inputSchema: { game_id: z.string().min(1).describe("The gameId.") },
+      outputSchema: GAME_CARD_SHAPE,
+      annotations: { title: "Read the game's card", ...READS },
+      _meta: { ui: { visibility: ["app"] } },
+    },
+    async ({ game_id }) =>
+      run(async (c) => {
+        const card = gameCard(await c.getGame(game_id), game_id);
+        return { content: [{ type: "text", text: `Status: ${card.status}.` }], structuredContent: card };
+      }),
+  );
+
   registerAppResource(
     server,
-    "EvonX question card",
-    QUESTION_CARD_URI,
-    { description: "The question EvonX asks before it builds a game, as a card: each option with its picture, one tap to answer." },
+    "EvonX game card",
+    GAME_CARD_URI,
+    { description: "A game as a live card: the question EvonX asks before it builds, each option with its picture, then the build's steps and the Play button." },
     async () => ({
       contents: [
         {
-          uri: QUESTION_CARD_URI,
+          uri: GAME_CARD_URI,
           mimeType: RESOURCE_MIME_TYPE,
-          text: questionCardHtml(),
+          text: gameCardHtml(),
           _meta: { ui: { csp: { resourceDomains: [PICTURE_ORIGIN] }, prefersBorder: false } },
         },
       ],
@@ -311,7 +396,7 @@ export function createServer(client: EvonxClient | null): McpServer {
         "Uses EvonX credits.",
       inputSchema: {
         game_id: z.string().min(1).describe("The gameId."),
-        card_id: z.string().min(1).describe("pendingQuestion.cardId from evonx_get_game_status."),
+        card_id: z.string().min(1).describe("The open question's cardId (pendingQuestion.cardId)."),
         answers: z
           .array(
             z.object({
@@ -412,26 +497,34 @@ export function createServer(client: EvonxClient | null): McpServer {
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "evonx_send_message",
     {
       title: "Change a game",
       description:
         "Ask EvonX's agent for a change to an existing game (new levels, a mechanic, difficulty, the look…), as a message in the game's chat. " +
-        "The change builds in the background. Uses EvonX credits.",
+        "The change builds in the background and a live card in the chat follows it. Uses EvonX credits.",
       inputSchema: {
         game_id: z.string().min(1).describe("The gameId."),
         message: z.string().min(1).max(8000).describe("The change, in plain words."),
       },
+      outputSchema: GAME_CARD_SHAPE,
       annotations: { title: "Change a game", readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+      _meta: SHOWS_CARD,
     },
     async ({ game_id, message }) =>
       run(async (c) => {
         const data = await c.sendMessage(game_id, message);
-        return ok(
-          data.runId ? "Message sent. EvonX is working on it; the game status shows its progress in a minute." : `Reply: ${data.reply ?? data.delivery}`,
-          without(data, "sessionId", "runId", "delivery"),
-        );
+        const working = Boolean(data.runId);
+        return {
+          ...ok(
+            working ? `Message sent. EvonX is working on it. ${goesOn()}` : `Reply: ${data.reply ?? data.delivery}`,
+            without(data, "sessionId", "runId", "delivery"),
+          ),
+          // Nobody works on it (the credits are spent, say): the card shows EvonX's words, not a build.
+          structuredContent: gameCard({ ...data, status: working ? "building" : "not_started" }, game_id, working),
+        };
       }),
   );
 

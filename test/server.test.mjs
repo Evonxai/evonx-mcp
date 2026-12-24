@@ -19,6 +19,10 @@ function fakeApi() {
       }
       if (req.method === "POST" && req.url === "/api/v1/public/games")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "building", consoleUrl: "https://evonx.ai/businesses/g1" } }));
+      if (req.method === "POST" && req.url === "/api/v1/public/games/g1/messages")
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g1", sessionId: "s", runId: "r2", delivery: "started", consoleUrl: "https://evonx.ai/businesses/g1" } }));
+      if (req.method === "POST" && req.url === "/api/v1/public/games/g2/messages")
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g2", sessionId: "s", runId: null, delivery: "answered", reply: "You are out of credits.", consoleUrl: "https://evonx.ai/businesses/g2" } }));
       if (req.url === "/api/v1/public/games/g1")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g1", status: "complete", playUrl: "https://x.preview.evonx.ai/" } }));
       if (req.url === "/api/v1/public/games/g2")
@@ -46,7 +50,7 @@ const QUESTION = {
       kind: "art_style",
       options: [
         { id: "question:q-look:0", label: "Cartoon", imageUrl: "https://evonx.ai/onboarding/art-styles/cartoon.jpg", recommended: false, unavailable: false },
-        { id: "question:q-look:1", label: "Pixel art", imageUrl: "https://evonx.ai/onboarding/art-styles/pixel-art.jpg", recommended: true, unavailable: false },
+        { id: "question:q-look:1", label: "Pixel art", imageUrl: "https://evonx.ai/onboarding/art-styles/pixel-art.jpg", dimension: "2d", recommended: true, unavailable: false },
       ],
     },
     {
@@ -61,9 +65,9 @@ const QUESTION = {
   ],
 };
 
-async function connect(env) {
+async function connect(env, capabilities = {}) {
   const transport = new StdioClientTransport({ command: process.execPath, args: ["dist/cli.js"], env: { ...process.env, ...env } });
-  const client = new Client({ name: "test", version: "0" });
+  const client = new Client({ name: "test", version: "0" }, { capabilities });
   await client.connect(transport);
   return client;
 }
@@ -117,7 +121,7 @@ test("an open question reaches the chat with its options and is answered by thei
 
     // Showing it: the card's data for a client that draws cards, the same options as text for one that does not.
     const show = tools.find((t) => t.name === "evonx_show_question");
-    assert.equal(show._meta.ui.resourceUri, "ui://evonx/question-card-v1.html");
+    assert.equal(show._meta.ui.resourceUri, "ui://evonx/game-card-v1.html");
     const shown = await client.callTool({ name: "evonx_show_question", arguments: { game_id: "g2" } });
     assert.ok(!shown.isError);
     const card = shown.structuredContent.pendingQuestion;
@@ -126,6 +130,9 @@ test("an open question reaches the chat with its options and is answered by thei
     assert.deepEqual(card.questions.map((q) => q.id), ["q-look", "q-platform"]);
     assert.equal(card.questions[0].options[1].imageUrl, "https://evonx.ai/onboarding/art-styles/pixel-art.jpg");
     assert.equal(card.questions[0].options[1].recommended, true);
+    // What the option is made in, so the card never offers a 2D camera for a 3D game.
+    assert.equal(card.questions[0].options[1].dimension, "2d");
+    assert.equal(card.questions[0].options[0].dimension, null);
     const text = shown.content[0].text;
     assert.match(text, /Which look\? \[question_id q-look\]/);
     assert.match(text, /- Pixel art \(recommended\) \[option_id question:q-look:1\]/);
@@ -135,8 +142,8 @@ test("an open question reaches the chat with its options and is answered by thei
 
     // The card itself: one self-contained page that loads nothing but EvonX's pictures.
     const { resources } = await client.listResources();
-    assert.deepEqual(resources.map((r) => r.uri), ["ui://evonx/question-card-v1.html"]);
-    const page = (await client.readResource({ uri: "ui://evonx/question-card-v1.html" })).contents[0];
+    assert.deepEqual(resources.map((r) => r.uri), ["ui://evonx/game-card-v1.html"]);
+    const page = (await client.readResource({ uri: "ui://evonx/game-card-v1.html" })).contents[0];
     assert.equal(page.mimeType, "text/html;profile=mcp-app");
     assert.deepEqual(page._meta.ui.csp, { resourceDomains: ["https://evonx.ai"] });
     assert.match(page.text, /<div id="root"/);
@@ -147,6 +154,7 @@ test("an open question reaches the chat with its options and is answered by thei
     const none = await client.callTool({ name: "evonx_show_question", arguments: { game_id: "g1" } });
     assert.equal(none.structuredContent.pendingQuestion, null);
     assert.match(none.content[0].text, /No question is waiting/);
+    assert.equal(none.structuredContent.playUrl, "https://x.preview.evonx.ai/");
 
     const answered = await client.callTool({
       name: "evonx_answer_question",
@@ -167,5 +175,70 @@ test("an open question reaches the chat with its options and is answered by thei
   } finally {
     await client.close();
     api.server.close();
+  }
+});
+
+test("a new game and a change open the live card, which reads the game with a tool of its own", async () => {
+  const api = await fakeApi();
+  const client = await connect({ EVONX_API_KEY: "evx_test", EVONX_API_URL: api.url });
+  try {
+    const { tools } = await client.listTools();
+    const meta = (name) => tools.find((t) => t.name === name)._meta;
+    for (const name of ["evonx_create_game", "evonx_send_message", "evonx_show_question"])
+      assert.equal(meta(name).ui.resourceUri, "ui://evonx/game-card-v1.html", name);
+    // The card's reading belongs to the card: a client keeps it from its model, and it draws no second card.
+    assert.deepEqual(meta("evonx_read_game_card").ui, { visibility: ["app"] });
+    // Reading a status is data for the model: a card for every poll would fill the chat.
+    assert.equal(meta("evonx_get_game_status")?.ui, undefined);
+
+    // The first message alone opens the card, before EvonX has asked anything.
+    const before = Date.now();
+    const created = await client.callTool({ name: "evonx_create_game", arguments: { prompt: "A dragon guards its keep" } });
+    const card = created.structuredContent;
+    assert.deepEqual([card.gameId, card.status, card.change, card.pendingQuestion], ["g1", "building", false, null]);
+    assert.ok(Date.parse(card.at) >= before - 1000);
+
+    // The question asked seconds later reaches the card by its own reading, whole.
+    const read = await client.callTool({ name: "evonx_read_game_card", arguments: { game_id: "g2" } });
+    assert.equal(read.structuredContent.status, "needs_answer");
+    assert.equal(read.structuredContent.pendingQuestion.questions[0].options.length, 2);
+    assert.doesNotMatch(read.content[0].text, /question:q-look/);
+
+    const changed = await client.callTool({ name: "evonx_send_message", arguments: { game_id: "g1", message: "Make it night" } });
+    assert.deepEqual([changed.structuredContent.gameId, changed.structuredContent.status, changed.structuredContent.change], ["g1", "building", true]);
+
+    // Nobody took the change up: the card carries EvonX's words and waits for no build.
+    const refused = await client.callTool({ name: "evonx_send_message", arguments: { game_id: "g2", message: "Make it night" } });
+    assert.deepEqual([refused.structuredContent.status, refused.structuredContent.change], ["not_started", false]);
+    assert.equal(refused.structuredContent.lastReply, "You are out of credits.");
+  } finally {
+    await client.close();
+    api.server.close();
+  }
+});
+
+test("a chat whose client draws the card is told to stop there; one whose client does not is told to keep reading", async () => {
+  const api = await fakeApi();
+  const env = { EVONX_API_KEY: "evx_test", EVONX_API_URL: api.url };
+  const draws = await connect(env, { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } });
+  const plain = await connect(env);
+  try {
+    const said = async (client) => (await client.callTool({ name: "evonx_create_game", arguments: { prompt: "A dragon" } })).content[0].text;
+    assert.match(await said(draws), /card in front of them.*end your turn/);
+    assert.doesNotMatch(await said(draws), /Read the game's status/);
+    assert.match(await said(plain), /Read the game's status.*needs_answer/);
+    assert.doesNotMatch(await said(plain), /card in front of them|end your turn/);
+  } finally {
+    await Promise.all([draws.close(), plain.close()]);
+    api.server.close();
+  }
+});
+
+test("the chat is not steered to templates", async () => {
+  const client = await connect({ EVONX_API_KEY: "evx_test" });
+  try {
+    assert.doesNotMatch(client.getInstructions(), /evonx_list_templates/);
+  } finally {
+    await client.close();
   }
 });
