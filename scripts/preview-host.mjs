@@ -42,19 +42,21 @@ const games = new Map();
 const ago = (since) => (Date.now() - since) / 1000;
 function game(id) {
   const g = games.get(id);
-  const base = { gameId: id, name: "Dragon Keep", consoleUrl: `https://evonx.ai/businesses/${id}`, pendingQuestion: null, plan: null, lastReply: null, playUrl: null };
+  const base = { gameId: id, name: "Dragon Keep", consoleUrl: `https://evonx.ai/businesses/${id}`, pendingQuestion: null, plan: null, lastReply: null, playUrl: null, playable: false };
   if (g.changed) {
     const done = ago(g.changed) > 14;
     // The work shows a moment after it was asked, as on EvonX.
-    return { ...base, status: ago(g.changed) < 2 || done ? "complete" : "building", playUrl: "https://evonx.ai/play", lastReply: done ? "It is **night** now: the castle's torches are lit and the knights carry lanterns." : "The game is ready." };
+    return { ...base, status: ago(g.changed) < 2 || done ? "complete" : "building", playUrl: "https://evonx.ai/play", playable: true, lastReply: done ? "It is **night** now: the castle's torches are lit and the knights carry lanterns." : "The game is ready." };
   }
   if (!g.answered) return ago(g.made) < 7 ? { ...base, status: "building" } : { ...base, status: "needs_answer", pendingQuestion: question, lastReply: "Pick a look." };
   const t = ago(g.answered);
   if (t < 5) return { ...base, status: "building" };
   const done = Math.min(Math.floor((t - 5) / 4), STEPS.length);
   const plan = { title: "Dragon Keep", done, total: STEPS.length, steps: STEPS.map((label, i) => ({ label, status: i < done ? "done" : i === done ? "in_progress" : "pending" })) };
-  if (g.drawing && !g.drawn && done > 0) return { ...base, status: done < STEPS.length ? "building" : "needs_answer", plan, pendingQuestion: drawing };
-  return done < STEPS.length ? { ...base, status: "building", plan } : { ...base, status: "complete", plan, playUrl: "https://evonx.ai/play", lastReply: "Dragon Keep is ready: fly over the valley, breathe fire on the raiders and keep the gate standing for ten waves." };
+  // The first step done is the first game to play; asleep, it has no address of its own.
+  const playable = done > 0;
+  if (g.drawing && !g.drawn && done > 0) return { ...base, status: done < STEPS.length ? "building" : "needs_answer", plan, playable, pendingQuestion: drawing };
+  return done < STEPS.length ? { ...base, status: "building", plan, playable } : { ...base, status: "complete", plan, playable, playUrl: "https://evonx.ai/play", lastReply: "Dragon Keep is ready: fly over the valley, breathe fire on the raiders and keep the gate standing for ten waves." };
 }
 async function api(url, init) {
   const path = new URL(url).pathname.replace("/api/v1/public", "");

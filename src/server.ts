@@ -8,7 +8,7 @@ import { RESOURCE_MIME_TYPE, getUiCapability, registerAppResource, registerAppTo
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.4.3";
+export const VERSION = "0.4.4";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
@@ -111,6 +111,7 @@ function gameCard(data: Row, gameId: string, change = false): Row {
     pendingQuestion: isRow(data.pendingQuestion) ? cardOf(data.pendingQuestion) : null,
     lastReply: text(data.lastReply) ?? text(data.reply),
     playUrl: text(data.playUrl),
+    playable: data.playable === true,
     consoleUrl: text(data.consoleUrl),
   };
 }
@@ -156,6 +157,7 @@ const GAME_CARD_SHAPE = {
     .nullable(),
   lastReply: z.string().nullable(),
   playUrl: z.string().nullable(),
+  playable: z.boolean(),
   consoleUrl: z.string().nullable(),
 };
 

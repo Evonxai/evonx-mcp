@@ -215,12 +215,13 @@ function drawQuestion(card) {
     list,
     about,
     worksOn() ? el("p", { class: "quiet" }, "EvonX keeps building while you choose.") : null,
+    state.game.playable && !worksOn() ? el("p", { class: "quiet" }, "You can play the game as it is meanwhile.") : null,
     state.error ? el("p", { class: "error", role: "alert" }, state.error) : null,
     el(
       "div",
       { class: "bottom" },
       el("button", { class: "link", type: "button", disabled: state.sending, onclick: () => answer(true) }, "Let EvonX choose"),
-      el("div", { class: "acts" }, state.step > 0 ? button("Back", () => ((state.step -= 1), draw()), { disabled: state.sending }) : null, forward),
+      el("div", { class: "acts" }, state.step > 0 ? button("Back", () => ((state.step -= 1), draw()), { disabled: state.sending }) : null, playButton(), forward),
     ),
   );
   picked();
@@ -267,12 +268,13 @@ async function answer(skip) {
 /** A game asked for a change a moment ago still reads as it did before, until the work begins. */
 const changeNotSeenYet = () => Boolean(state.game?.change && ENDED.includes(state.game.status) && Date.now() - Date.parse(state.game.at) < CHANGE_STARTS_WITHIN);
 
-const playButton = (main) => button("Play", () => openPage("playUrl"), { main });
+/** Play, whenever there is a game to play, whatever else the card has to say. */
+const playButton = (main = false) => (state.game.playable ? button("Play", () => openPage("playUrl"), { main }) : null);
 const evonxButton = (main = false) => (state.game.consoleUrl ? button("Open in EvonX", () => openPage("consoleUrl"), { main }) : null);
 const actions = (...buttons) => el("div", { class: "bottom" }, el("div", { class: "acts" }, buttons));
 
 function drawBuilding() {
-  const { plan, change, playUrl } = state.game;
+  const { plan, change } = state.game;
   const steps = plan?.steps ?? [];
   const labels = state.answered?.labels ?? [];
   const title = plan?.title && !change ? plan.title : change ? "Working on your change" : state.answered ? "Building your game" : "Preparing your game";
@@ -294,7 +296,7 @@ function drawBuilding() {
               ? "A first build takes a few minutes. Its steps show here."
               : "EvonX is reading your idea. If it has a question about the game, it asks it here.",
         ),
-    actions(evonxButton(), change && playUrl ? playButton(false) : null),
+    actions(evonxButton(), playButton()),
   );
 }
 
@@ -307,7 +309,7 @@ const ENDS = {
 };
 
 function drawEnd() {
-  const { status, change, playUrl, lastReply } = state.game;
+  const { status, change, playable, lastReply } = state.game;
   const done = status === "complete";
   const said = plain(lastReply);
   show(
@@ -315,7 +317,7 @@ function drawEnd() {
     el("h1", {}, (ENDS[status] ?? (() => "EvonX stopped here"))(change)),
     said ? el("p", { class: "said" }, said) : null,
     done ? el("p", { class: "quiet" }, "Want something different? Write it here in the chat.") : null,
-    done && playUrl ? actions(evonxButton(), playButton(true)) : actions(evonxButton(true)),
+    done && playable ? actions(evonxButton(), playButton(true)) : actions(playButton(), evonxButton(true)),
   );
 }
 
@@ -327,17 +329,18 @@ function draw(always = true) {
   const { game, notice, known, resting, answered } = state;
   const next = JSON.stringify([
     card ? card.cardId : null, known, resting, notice, answered?.at,
-    game && [game.name, game.status, game.playUrl, game.consoleUrl, game.plan, game.lastReply, changeNotSeenYet()],
+    game && [game.name, game.status, game.playable, game.consoleUrl, game.plan, game.lastReply, changeNotSeenYet()],
   ]);
-  // A question on screen is the user's: only a new question, or none, takes it away, or the build it stood beside ending.
-  const same = card ? drawn?.cardId === card.cardId && drawn.worksOn === worksOn() : drawn?.next === next;
+  // A question on screen is the user's: only a new question, or none, takes it away, the build it
+  // stood beside ending, or a game to play coming up.
+  const same = card ? drawn?.cardId === card.cardId && drawn.worksOn === worksOn() && drawn.playable === game?.playable : drawn?.next === next;
   if (!always && same) return;
   if (card && drawn?.cardId !== card.cardId) {
     state.step = 0;
     state.picks = {};
     state.error = null;
   }
-  drawn = { next, cardId: card?.cardId ?? null, worksOn: worksOn() };
+  drawn = { next, cardId: card?.cardId ?? null, worksOn: worksOn(), playable: game?.playable };
 
   if (!game) show(top(), el("p", { class: "quiet" }, notice ?? "Loading the game…"));
   else if (resting) show(top(), el("h1", {}, resting === "tired" ? "Still building" : "EvonX could not be reached"), actions(evonxButton(), button("Check again", () => (watch(), draw()), { main: true })));
@@ -347,7 +350,10 @@ function draw(always = true) {
   else drawBuilding();
 }
 
-/** Opens the game or its page on EvonX. A preview sleeps when nobody plays, so its address is read again first. */
+/**
+ * Opens the game or its page on EvonX. A preview sleeps when nobody plays: its address is read again first, and a game asleep
+ * opens on its EvonX page, which wakes it.
+ */
 async function openPage(which) {
   if (which === "playUrl") await read().catch(() => {});
   const url = state.game[which] ?? state.game.consoleUrl;

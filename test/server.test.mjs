@@ -28,7 +28,7 @@ function fakeApi() {
       if (req.url === "/api/v1/public/games/g2")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g2", status: "needs_answer", lastReply: "Pick a look.", pendingQuestion: QUESTION, consoleUrl: "https://evonx.ai/businesses/g2" } }));
       if (req.url === "/api/v1/public/games/g3")
-        return res.end(JSON.stringify({ success: true, data: { gameId: "g3", status: "building", pendingQuestion: QUESTION, consoleUrl: "https://evonx.ai/businesses/g3" } }));
+        return res.end(JSON.stringify({ success: true, data: { gameId: "g3", status: "building", playable: true, pendingQuestion: QUESTION, consoleUrl: "https://evonx.ai/businesses/g3" } }));
       if (req.method === "POST" && req.url === "/api/v1/public/games/g2/questions/card-1/answer")
         return res.end(JSON.stringify({ success: true, data: { gameId: "g2", sessionId: "s", runId: "r1", delivery: "started", answered: "Which look? → Pixel art" } }));
       if (req.method === "POST" && req.url === "/api/v1/public/games/g2/questions/card-old/answer") {
@@ -250,6 +250,10 @@ test("a question asked while the build goes on is put to the user too", async ()
     assert.match(status.content[0].text, /^Still building, and EvonX asks the user something meanwhile.*evonx_show_question/);
     const read = await client.callTool({ name: "evonx_read_game_card", arguments: { game_id: "g3" } });
     assert.deepEqual([read.structuredContent.status, read.structuredContent.pendingQuestion.cardId], ["building", "card-1"]);
+    // There is a game to play beside the question, whether or not its preview is awake to have an address.
+    assert.deepEqual([read.structuredContent.playable, read.structuredContent.playUrl], [true, null]);
+    const unbuilt = await client.callTool({ name: "evonx_read_game_card", arguments: { game_id: "g2" } });
+    assert.equal(unbuilt.structuredContent.playable, false);
   } finally {
     await client.close();
     api.server.close();
