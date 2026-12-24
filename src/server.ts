@@ -8,7 +8,7 @@ import { RESOURCE_MIME_TYPE, getUiCapability, registerAppResource, registerAppTo
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.4.1";
+export const VERSION = "0.4.2";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
@@ -260,7 +260,7 @@ export function createServer(client: EvonxClient | null): McpServer {
     {
       title: "Create a game",
       description:
-        "Start a new playable game from a text prompt and show its live card, which follows the build. Returns a gameId at once; " +
+        "Start a new playable game from the user's idea and show its live card, which follows the build. Returns a gameId at once; " +
         "the build runs on EvonX for a few minutes. EvonX may first ask the user how the game should look: the card shows the " +
         "question with its pictures, and the game's status says 'needs_answer'. Uses the account's EvonX credits.",
       inputSchema: {
@@ -268,7 +268,11 @@ export function createServer(client: EvonxClient | null): McpServer {
           .string()
           .min(1)
           .max(8000)
-          .describe("What the game is, in plain words (any language): genre, theme, rules, look. E.g. 'A bubble shooter in a candy world with 30 levels'."),
+          .describe(
+            "The user's idea in their own words and language, with everything they said about the game and nothing they did not. " +
+              "EvonX designs the rest and asks the user, with pictures, about a view, look or world they left open; what is " +
+              "written here counts as their choice, and they are not asked about it. E.g. 'A bubble shooter in a candy world with 30 levels'.",
+          ),
         name: z.string().max(80).optional().describe("Optional project name. Derived from the prompt when left out."),
         template: z
           .string()
