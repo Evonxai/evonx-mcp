@@ -30,7 +30,7 @@ const drawing = {
       question: "Which variant should keep have? The character is built from the one you pick.",
       kind: null,
       options: ["cartoon", "low-poly", "pixel-art"].map((look, i) => ({
-        id: `keep:${i}`, label: `Variant ${i + 1}`, description: null, value: null, imageUrl: `https://evonx.ai/onboarding/art-styles/${look}.jpg`, recommended: i === 0,
+        id: `keep:${i}`, label: `Variant ${i + 1}`, description: null, value: null, imageUrl: `https://evonx.ai/onboarding/art-styles/${look}.jpg`, recommended: i === 0, credits: 400,
       })),
     },
   ],

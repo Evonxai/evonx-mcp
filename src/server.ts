@@ -8,7 +8,7 @@ import { RESOURCE_MIME_TYPE, getUiCapability, registerAppResource, registerAppTo
 import { z } from "zod";
 import { EvonxApiError, EvonxClient } from "./api.js";
 
-export const VERSION = "0.4.4";
+export const VERSION = "0.4.5";
 
 export const KEY_HELP =
   "Set EVONX_API_KEY to an EvonX API key (evx_…). Create one at https://evonx.ai/settings?tab=api-keys. " +
@@ -69,6 +69,16 @@ const isRow = (value: unknown): value is Row => typeof value === "object" && val
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 
+/**
+ * An option's own line. A character's look has none, and picking it starts its build: the line says what that takes, as EvonX's own
+ * card does, before the user answers.
+ */
+const lineOf = (option: Row): string | null =>
+  text(option.description) ??
+  (typeof option.credits === "number" && option.credits > 0
+    ? `Your pick starts the build: ${option.credits} credits, charged when it is in the game and returned if it cannot be made.`
+    : null);
+
 /** The open question as the card and the chat read it: the API's card without the route a chat has no use for. */
 function cardOf(card: Row): Row {
   return {
@@ -81,7 +91,7 @@ function cardOf(card: Row): Row {
       options: rows(q.options).map((o) => ({
         id: String(o.id ?? ""),
         label: String(o.label ?? ""),
-        description: text(o.description),
+        description: lineOf(o),
         value: text(o.value),
         imageUrl: text(o.imageUrl),
         dimension: text(o.dimension),
@@ -205,7 +215,10 @@ function questionHint(card: Row): string {
     const options = rows(q.options)
       .filter((o) => !o.unavailable)
       .map((o) => `  - ${o.label}${o.recommended ? " (recommended)" : ""} [option_id ${o.id}]`);
-    return [`${q.question} [question_id ${q.id}]`, ...options].join("\n");
+    // A line every option shares (what the pick costs) is said once, over them.
+    const shared = new Set(rows(q.options).map((o) => text(o.description)));
+    const line = shared.size === 1 ? [...shared][0] : null;
+    return [`${q.question} [question_id ${q.id}]`, ...(line ? [line] : []), ...options].join("\n");
   });
   return [
     "The question is in front of the user as a card where this client draws cards: they pick there and EvonX goes on by itself. " +

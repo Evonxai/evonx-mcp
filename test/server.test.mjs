@@ -64,6 +64,14 @@ const QUESTION = {
         { id: "question:q-platform:1", label: "Computer", recommended: false, unavailable: true },
       ],
     },
+    {
+      id: "q-hero",
+      question: "Which variant should hero have?",
+      options: [
+        { id: "question:q-hero:0", label: "Variant 1", recommended: true, unavailable: false, credits: 400 },
+        { id: "question:q-hero:1", label: "Variant 2", recommended: false, unavailable: false, credits: 400 },
+      ],
+    },
   ],
 };
 
@@ -117,7 +125,7 @@ test("an open question reaches the chat with its options and is answered by thei
     // The status says a question waits and what it asks; the options are the card's to carry.
     const status = await client.callTool({ name: "evonx_get_game_status", arguments: { game_id: "g2" } });
     assert.ok(!status.isError);
-    assert.match(status.content[0].text, /waiting for the user's answer before it goes on \(Which look\? \/ Where is it played\?\)/);
+    assert.match(status.content[0].text, /waiting for the user's answer before it goes on \(Which look\? \/ Where is it played\? \/ Which variant should hero have\?\)/);
     assert.match(status.content[0].text, /evonx_show_question/);
     assert.doesNotMatch(status.content[0].text, /question:q-look:1/);
 
@@ -129,18 +137,22 @@ test("an open question reaches the chat with its options and is answered by thei
     const card = shown.structuredContent.pendingQuestion;
     assert.equal(shown.structuredContent.gameId, "g2");
     assert.equal(card.cardId, "card-1");
-    assert.deepEqual(card.questions.map((q) => q.id), ["q-look", "q-platform"]);
+    assert.deepEqual(card.questions.map((q) => q.id), ["q-look", "q-platform", "q-hero"]);
     assert.equal(card.questions[0].options[1].imageUrl, "https://evonx.ai/onboarding/art-styles/pixel-art.jpg");
     assert.equal(card.questions[0].options[1].recommended, true);
     // What the option is made in, so the card never offers a 2D camera for a 3D game.
     assert.equal(card.questions[0].options[1].dimension, "2d");
     assert.equal(card.questions[0].options[0].dimension, null);
+    // What a pick costs is on the card and in the text; an option that costs nothing by itself says nothing.
+    assert.match(card.questions[2].options[1].description, /400 credits/);
+    assert.equal(card.questions[0].options[0].description, null);
     const text = shown.content[0].text;
     assert.match(text, /Which look\? \[question_id q-look\]/);
     assert.match(text, /- Pixel art \(recommended\) \[option_id question:q-look:1\]/);
     // An option the game cannot take is not offered in text.
     assert.doesNotMatch(text, /Computer/);
     assert.match(text, /card_id "card-1"/);
+    assert.match(text, /q-hero\]\nYour pick starts the build: 400 credits/);
 
     // The card itself: one self-contained page that loads nothing but EvonX's pictures.
     const { resources } = await client.listResources();

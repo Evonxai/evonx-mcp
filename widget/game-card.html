@@ -53,6 +53,9 @@
         background: var(--bg);
         border: 1px solid var(--line);
         border-radius: 16px;
+      }
+      /* The card's room is on its inner box: ChatGPT takes the top and bottom padding off the outermost one. */
+      .inside {
         padding: 16px;
       }
       .top {
@@ -348,7 +351,9 @@
     </style>
   </head>
   <body>
-    <div id="root" class="card"><p class="quiet">Loading the game…</p></div>
+    <div class="card">
+      <div id="root" class="inside"><p class="quiet">Loading the game…</p></div>
+    </div>
     <!--SCRIPT-->
   </body>
 </html>
