@@ -147,7 +147,9 @@ createHttp(async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
   if (url.pathname === "/host.js") return send("text/javascript", host.outputFiles[0].text);
-  if (url.pathname === "/card") return send("text/html", (await client.readResource({ uri: GAME_CARD_URI })).contents[0].text);
+  // The styles ChatGPT's frame adds to the end of a card's head (read from its sandbox page, 2026-12-25), so the card here is the card there.
+  if (url.pathname === "/card")
+    return send("text/html", (await client.readResource({ uri: GAME_CARD_URI })).contents[0].text.replace("</head>", "<style>html, body, #root { margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; }</style></head>"));
   if (url.pathname === "/open") return send("application/json", JSON.stringify(await opened(url.searchParams)));
   if (url.pathname === "/tool") return send("application/json", JSON.stringify(await client.callTool(JSON.parse(body))));
   if (url.pathname === "/") return send("text/html", page);

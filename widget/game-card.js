@@ -29,7 +29,7 @@ const ANSWER_SETTLES_WITHIN = 30 * SECOND;
 /** The states with nothing left to wait for. */
 const ENDED = ["complete", "not_started", "stopped", "paused", "crashed"];
 
-const root = document.getElementById("root");
+const root = document.getElementById("game");
 const app = new App({ name: "EvonX game card", version: "1.0.0" });
 
 /** The game as last read, and where the card stands with it. */

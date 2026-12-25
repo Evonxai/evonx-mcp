@@ -166,7 +166,9 @@ test("an open question reaches the chat with its options and is answered by thei
       assert.equal(content.text, page.text);
     }
     assert.deepEqual(page._meta.ui.csp, { resourceDomains: ["https://evonx.ai", "https://api.evonx.ai"] });
-    assert.match(page.text, /<div id="root"/);
+    assert.match(page.text, /<div id="game"/);
+    // ChatGPT's frame takes the padding off an element of this id.
+    assert.doesNotMatch(page.text, /id="root"/);
     assert.doesNotMatch(page.text, /<script[^>]+src=/);
     assert.doesNotMatch(page.text, /<!--SCRIPT-->/);
 
